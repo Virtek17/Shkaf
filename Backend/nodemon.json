@@ -1,0 +1,7 @@
+{
+  "watch": ["src", "tsconfig.json", ".env"],
+  "ext": "ts,json,env",
+  "ignore": ["dist", "node_modules", "src/generated/**"],
+  "exec": "npm run start:build",
+  "signal": "SIGTERM"
+}

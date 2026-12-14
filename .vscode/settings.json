@@ -1,4 +1,5 @@
 {
+  "eslint.workingDirectories": ["./Frontend", "./Backend"],
   "editor.codeActionsOnSave": {
     "source.fixAll": "explicit",
     "source.organizeImports": "explicit",

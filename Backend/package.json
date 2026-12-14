@@ -1,0 +1,49 @@
+{
+  "name": "beri-backend",
+  "version": "0.1.0",
+  "private": true,
+  "engines": {
+    "node": ">=24 <25"
+  },
+  "scripts": {
+    "start": "node --env-file-if-exists=.env dist/main.js",
+    "start:dev": "nodemon",
+    "prebuild": "npm run db:generate",
+    "build": "tsc --project tsconfig.json",
+    "pretypecheck": "npm run db:generate",
+    "typecheck": "tsc --noEmit",
+    "lint": "eslint src test scripts eslint.config.mjs",
+    "test": "npm run build && node --test --test-concurrency=1 test/*.test.cjs",
+    "check": "npm run typecheck && npm run lint && npm test && npm run check:architecture",
+    "check:ci": "node scripts/check-test-database.cjs && npm run db:migrate && npm run db:seed:demo && npm run check",
+    "check:architecture": "node scripts/check-architecture.cjs",
+    "start:build": "npm run build && npm start",
+    "db:generate": "prisma generate",
+    "db:validate": "prisma validate",
+    "db:migrate": "prisma migrate deploy",
+    "db:status": "prisma migrate status",
+    "db:seed:demo": "prisma db execute --file prisma/seed-demo.sql",
+    "db:seed:points": "prisma db execute --file prisma/seed-demo-points.sql",
+    "payment:resolve": "node --env-file-if-exists=.env scripts/test-payment-result.cjs"
+  },
+  "dependencies": {
+    "@nestjs/common": "12.4.0",
+    "@nestjs/core": "12.4.0",
+    "@nestjs/platform-express": "12.4.0",
+    "@prisma/adapter-pg": "7.10.1",
+    "@prisma/client": "7.10.1",
+    "reflect-metadata": "0.2.2",
+    "rxjs": "7.8.2"
+  },
+  "devDependencies": {
+    "@eslint/js": "10.0.1",
+    "@types/node": "24.19.2",
+    "eslint": "10.14.0",
+    "globals": "17.14.0",
+    "nodemon": "3.1.14",
+    "prisma": "7.10.1",
+    "typescript": "6.0.3",
+    "typescript-eslint": "8.72.1"
+  },
+  "type": "module"
+}

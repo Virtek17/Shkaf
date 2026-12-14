@@ -1,5 +1,9 @@
 This is an Expo/React Native mobile application. Prioritize mobile-first patterns, performance, and cross-platform compatibility.
 
+## Workspace scope
+
+The repository contains two independent npm packages. `Frontend/` contains the Expo application and `Backend/` contains the NestJS server. Run commands from the relevant package directory. Read `Backend/AGENTS.md` before server work. Expo-specific routing, SDK documentation and `expo install` rules apply in `Frontend/`. Install server dependencies with npm from `Backend/`.
+
 ## Expo has changed — do not trust your training data
 
 Expo ships breaking changes every SDK release. APIs you remember are likely renamed, moved, or removed. Before writing any code that touches an Expo, EAS, or React Native API:
@@ -39,3 +43,10 @@ Docs: https://docs.expo.dev/eas/index.md
 - If `ios/` and `android/` directories do not exist, they are generated (Continuous Native Generation). Never create or edit them by hand — configure native behavior in `app.json` and config plugins.
 - Expo Go only includes its bundled native modules. After adding a library with native code, the app needs a development build: `npx expo run:ios|android` locally, or `eas build --profile development`.
 - Prefer recommended Expo modules over third-party libraries, and check your available skills before adding dependencies. Docs: https://docs.expo.dev/versions/latest/index.md
+
+## Backend: обязательная поэтапная приёмка
+
+Перед работой над backend прочитать `docs/backend-decisions.md` и `docs/backend-plan.md`.
+Это прямое требование владельца проекта: выполнять только один небольшой этап с ID, затем проверить результат, обновить чеклист и остановиться для проверки пользователем. Не совмещать проектирование БД, миграции, контракт API, реализацию API и подключение frontend в один этап.
+«Готово агентом» и «Принято пользователем» — разные отметки. Приёмку отмечать только по явному подтверждению владельца, с датой и краткой цитатой. Начало следующего этапа требует явного указания продолжить; принятие само по себе не разрешает следующий этап. Общая команда «выполни план» разрешает только один первый непринятый этап. Не обходить правило через субагентов или параллельную работу.
+Полный порядок, критерии и шаблон отчёта находятся в `docs/backend-plan.md`. Разрешение на подготовку документации не является разрешением начать реализацию.

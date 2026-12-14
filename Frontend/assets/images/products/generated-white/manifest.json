@@ -1,0 +1,65 @@
+[
+  {
+    "slug": "spatula",
+    "subject": "A single putty knife, stainless steel blade and black handle",
+    "images": [
+      "spatula/01.png"
+    ]
+  },
+  {
+    "slug": "pry-bar",
+    "subject": "A single steel pry bar",
+    "images": [
+      "pry-bar/01.png"
+    ]
+  },
+  {
+    "slug": "clamp",
+    "subject": "A single black cast iron C-clamp with silver threaded screw and steel sliding handle",
+    "images": [
+      "clamp/01.png"
+    ]
+  },
+  {
+    "slug": "bike-pump",
+    "subject": "A compact manual bicycle pump, one detachable hose, exactly two valve adapters",
+    "images": [
+      "bike-pump/01.png",
+      "bike-pump/02.png"
+    ]
+  },
+  {
+    "slug": "badminton",
+    "subject": "A badminton set: exactly two rackets, three shuttlecocks, one carrying bag",
+    "images": [
+      "badminton/01.png",
+      "badminton/02.png"
+    ]
+  },
+  {
+    "slug": "bike-repair",
+    "subject": "A bicycle repair kit: one folding multitool, exactly three tire levers, one small carrying bag",
+    "images": [
+      "bike-repair/01.png",
+      "bike-repair/02.png"
+    ]
+  },
+  {
+    "slug": "sewing-machine",
+    "subject": "A compact portable sewing machine, one pedal, one power supply, exactly two bobbins",
+    "images": [
+      "sewing-machine/01.png",
+      "sewing-machine/02.png",
+      "sewing-machine/03.png"
+    ]
+  },
+  {
+    "slug": "action-camera",
+    "subject": "An unbranded action camera, one battery, one charging cable, one memory card, exactly two mounting accessories, one carrying case",
+    "images": [
+      "action-camera/01.png",
+      "action-camera/02.png",
+      "action-camera/03.png"
+    ]
+  }
+]

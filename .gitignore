@@ -40,5 +40,5 @@ yarn-error.*
 example
 
 # generated native folders
-/ios
-/android
+/Frontend/ios/
+/Frontend/android/

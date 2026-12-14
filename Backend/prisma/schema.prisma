@@ -1,0 +1,730 @@
+generator client {
+  provider            = "prisma-client"
+  output              = "../src/generated/prisma"
+  moduleFormat        = "esm"
+  importFileExtension = "js"
+}
+
+datasource db {
+  provider = "postgresql"
+}
+
+enum ServiceStatus {
+  available
+  maintenance
+}
+
+enum ProductCategory {
+  technology
+  leisure
+}
+
+enum InventoryStatus {
+  in_service
+  maintenance
+  retired
+}
+
+enum TariffPeriod {
+  hour
+  three_hours @map("three-hours")
+  day
+}
+
+model PickupPoint {
+  rentalQuotes RentalQuote[]
+  rentals Rental[]
+  id                String         @id @default(uuid()) @db.Uuid
+  name              String
+  address           String
+  hoursText         String         @map("hours_text")
+  status            ServiceStatus  @default(available)
+  unavailableReason String?        @map("unavailable_reason")
+  lockers           LockerDevice[]
+
+  @@map("pickup_points")
+}
+
+model LockerDevice {
+  id            String        @id @default(uuid()) @db.Uuid
+  pickupPointId String        @map("pickup_point_id") @db.Uuid
+  code          String        @unique
+  name          String
+  status        ServiceStatus @default(available)
+  pickupPoint   PickupPoint   @relation(fields: [pickupPointId], references: [id], onDelete: Restrict)
+  cells         LockerCell[]
+
+  @@index([pickupPointId])
+  @@map("locker_devices")
+}
+
+model LockerCell {
+  rentalQuotes RentalQuote[]
+  rentals Rental[]
+  claims InventoryClaim[]
+  id       String         @id @default(uuid()) @db.Uuid
+  lockerId String         @map("locker_id") @db.Uuid
+  number   String
+  status   ServiceStatus  @default(available)
+  locker   LockerDevice   @relation(fields: [lockerId], references: [id], onDelete: Restrict)
+  item     InventoryItem?
+
+  @@unique([lockerId, number])
+  @@map("locker_cells")
+}
+
+model Product {
+  rentalQuotes RentalQuote[]
+  rentals Rental[]
+  id          String          @id @default(uuid()) @db.Uuid
+  name        String
+  description String
+  category    ProductCategory
+  published   Boolean         @default(false)
+  photos      ProductPhoto[]
+  kit         KitItem[]
+  tariffs     Tariff[]
+  items       InventoryItem[]
+
+  @@map("products")
+}
+
+model ProductPhoto {
+  id        String  @id @default(uuid()) @db.Uuid
+  productId String  @map("product_id") @db.Uuid
+  url       String
+  position  Int
+  product   Product @relation(fields: [productId], references: [id], onDelete: Restrict)
+
+  @@unique([productId, position])
+  @@map("product_photos")
+}
+
+model KitItem {
+  id        String  @id @default(uuid()) @db.Uuid
+  productId String  @map("product_id") @db.Uuid
+  name      String
+  quantity  Int
+  position  Int
+  product   Product @relation(fields: [productId], references: [id], onDelete: Restrict)
+
+  @@unique([productId, position])
+  @@map("kit_items")
+}
+
+model Tariff {
+  revision Int @default(1)
+  rentalQuotes RentalQuote[]
+  id              String       @id @default(uuid()) @db.Uuid
+  productId       String       @map("product_id") @db.Uuid
+  periodCode      TariffPeriod @map("period_code")
+  durationMinutes Int          @map("duration_minutes")
+  amountMinor     Int          @map("amount_minor")
+  currency        String       @default("RUB") @db.Char(3)
+  active          Boolean      @default(true)
+  product         Product      @relation(fields: [productId], references: [id], onDelete: Restrict)
+
+  @@index([productId])
+  @@map("tariffs")
+}
+
+model InventoryItem {
+  rentalQuotes RentalQuote[]
+  rentals Rental[]
+  claims InventoryClaim[]
+  id               String          @id @default(uuid()) @db.Uuid
+  productId        String          @map("product_id") @db.Uuid
+  assignedCellId   String?         @unique @map("assigned_cell_id") @db.Uuid
+  displayCode      String          @unique @map("display_code")
+  conditionLabel   String          @map("condition_label")
+  conditionDetails String?         @map("condition_details")
+  status           InventoryStatus @default(in_service)
+  product          Product         @relation(fields: [productId], references: [id], onDelete: Restrict)
+  assignedCell     LockerCell?     @relation(fields: [assignedCellId], references: [id], onDelete: Restrict)
+
+  @@index([productId])
+  @@map("inventory_items")
+}
+
+enum UserStatus {
+  active
+  blocked
+  archived
+}
+
+enum AuthProvider {
+  dev_password
+  telegram
+}
+
+enum IdentityStatus {
+  active
+  disabled
+  retired
+}
+
+enum UserRole {
+  renter
+  operator
+}
+
+enum RoleGrantSource {
+  registration
+  bootstrap
+  operator_action
+}
+
+enum SessionTokenKind {
+  access
+  refresh
+}
+
+enum AuthAttemptPurpose {
+  sign_in
+  link_identity
+}
+
+enum AuthAttemptStatus {
+  pending
+  contact_verified
+  approved
+  consumed
+  cancelled
+  expired
+}
+
+enum AuditActorKind {
+  user
+  system
+  bootstrap
+}
+
+model User {
+  paymentAttempts PaymentAttempt[]
+  rentalQuotes RentalQuote[]
+  rentals Rental[]
+  rentalRequests RentalRequest[]
+  rentalEvents RentalEvent[]
+  id           String               @id @default(uuid()) @db.Uuid
+  status       UserStatus           @default(active)
+  displayName  String               @map("display_name")
+  email        String?
+  createdAt    DateTime             @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt    DateTime             @updatedAt @map("updated_at") @db.Timestamptz(3)
+  blockedAt    DateTime?            @map("blocked_at") @db.Timestamptz(3)
+  archivedAt   DateTime?            @map("archived_at") @db.Timestamptz(3)
+  identities   AuthIdentity[]       @relation("AuthIdentity_user")
+  roleGrants   UserRoleGrant[]      @relation("UserRoleGrant_user")
+  rolesGranted UserRoleGrant[]      @relation("UserRoleGrant_grantedByUser")
+  rolesRevoked UserRoleGrant[]      @relation("UserRoleGrant_revokedByUser")
+  sessions     AuthSession[]        @relation("AuthSession_user")
+  linkAttempts AuthAttempt[]        @relation("AuthAttempt_targetUser")
+  auditActions IdentityAuditEvent[] @relation("IdentityAuditEvent_actorUser")
+  auditTargets IdentityAuditEvent[] @relation("IdentityAuditEvent_targetUser")
+  rentalReminders Boolean           @default(true) @map("rental_reminders")
+
+  @@map("users")
+}
+
+model AuthIdentity {
+  id                        String               @id @default(uuid()) @db.Uuid
+  userId                    String               @map("user_id") @db.Uuid
+  provider                  AuthProvider
+  subject                   String
+  status                    IdentityStatus       @default(active)
+  telegramPhoneNormalized   String?              @map("telegram_phone_normalized")
+  telegramContactAcceptedAt DateTime?            @map("telegram_contact_accepted_at") @db.Timestamptz(3)
+  createdAt                 DateTime             @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt                 DateTime             @updatedAt @map("updated_at") @db.Timestamptz(3)
+  retiredAt                 DateTime?            @map("retired_at") @db.Timestamptz(3)
+  user                      User                 @relation("AuthIdentity_user", fields: [userId], references: [id], onDelete: Restrict, onUpdate: Cascade)
+  passwordCredential        PasswordCredential?  @relation("PasswordCredential_identity")
+  identitySessions          AuthSession[]        @relation("AuthSession_identity")
+  completedLinks            AuthAttempt[]        @relation("AuthAttempt_consumedIdentity")
+  identityAuditEvents       IdentityAuditEvent[] @relation("IdentityAuditEvent_identity")
+
+  @@unique([provider, subject])
+  @@unique([id, userId])
+  @@index([userId])
+  @@map("auth_identities")
+}
+
+model PasswordCredential {
+  identityId   String       @id @map("identity_id") @db.Uuid
+  passwordHash String       @map("password_hash")
+  hashVersion  Int          @map("hash_version")
+  changedAt    DateTime     @default(now()) @map("changed_at") @db.Timestamptz(3)
+  identity     AuthIdentity @relation("PasswordCredential_identity", fields: [identityId], references: [id], onDelete: Restrict, onUpdate: Cascade)
+
+  @@map("password_credentials")
+}
+
+model UserRoleGrant {
+  id              String          @id @default(uuid()) @db.Uuid
+  userId          String          @map("user_id") @db.Uuid
+  role            UserRole
+  grantedByUserId String?         @map("granted_by_user_id") @db.Uuid
+  source          RoleGrantSource
+  grantedAt       DateTime        @default(now()) @map("granted_at") @db.Timestamptz(3)
+  revokedAt       DateTime?       @map("revoked_at") @db.Timestamptz(3)
+  revokedByUserId String?         @map("revoked_by_user_id") @db.Uuid
+  reason          String?
+  user            User            @relation("UserRoleGrant_user", fields: [userId], references: [id], onDelete: Restrict, onUpdate: Cascade)
+  grantedByUser   User?           @relation("UserRoleGrant_grantedByUser", fields: [grantedByUserId], references: [id], onDelete: Restrict, onUpdate: Cascade)
+  revokedByUser   User?           @relation("UserRoleGrant_revokedByUser", fields: [revokedByUserId], references: [id], onDelete: Restrict, onUpdate: Cascade)
+
+  @@index([userId])
+  @@map("user_role_grants")
+}
+
+model AuthSession {
+  id                 String               @id @default(uuid()) @db.Uuid
+  userId             String               @map("user_id") @db.Uuid
+  identityId         String               @map("identity_id") @db.Uuid
+  createdAt          DateTime             @default(now()) @map("created_at") @db.Timestamptz(3)
+  lastRefreshedAt    DateTime             @default(now()) @map("last_refreshed_at") @db.Timestamptz(3)
+  absoluteExpiresAt  DateTime             @map("absolute_expires_at") @db.Timestamptz(3)
+  idleExpiresAt      DateTime             @map("idle_expires_at") @db.Timestamptz(3)
+  revokedAt          DateTime?            @map("revoked_at") @db.Timestamptz(3)
+  revokeReason       String?              @map("revoke_reason")
+  deviceLabel        String?              @map("device_label")
+  user               User                 @relation("AuthSession_user", fields: [userId], references: [id], onDelete: Restrict, onUpdate: Cascade)
+  identity           AuthIdentity         @relation("AuthSession_identity", fields: [identityId, userId], references: [id, userId], onDelete: Restrict, onUpdate: Cascade)
+  tokens             SessionToken[]       @relation("SessionToken_session")
+  initiatedLinks     AuthAttempt[]        @relation("AuthAttempt_initiatingSession")
+  completedSignIn    AuthAttempt?         @relation("AuthAttempt_consumedSession")
+  sessionAuditEvents IdentityAuditEvent[] @relation("IdentityAuditEvent_session")
+
+  @@unique([id, userId])
+  @@index([userId])
+  @@index([identityId, userId])
+  @@map("auth_sessions")
+}
+
+model SessionToken {
+  id                String           @id @default(uuid()) @db.Uuid
+  sessionId         String           @map("session_id") @db.Uuid
+  kind              SessionTokenKind
+  tokenHash         String           @unique @map("token_hash")
+  issuedAt          DateTime         @default(now()) @map("issued_at") @db.Timestamptz(3)
+  expiresAt         DateTime         @map("expires_at") @db.Timestamptz(3)
+  consumedAt        DateTime?        @map("consumed_at") @db.Timestamptz(3)
+  replacedByTokenId String?          @unique @map("replaced_by_token_id") @db.Uuid
+  revokedAt         DateTime?        @map("revoked_at") @db.Timestamptz(3)
+  session           AuthSession      @relation("SessionToken_session", fields: [sessionId], references: [id], onDelete: Restrict, onUpdate: Cascade)
+  replacement       SessionToken?    @relation("SessionToken_replacement", fields: [replacedByTokenId], references: [id], onDelete: Restrict, onUpdate: Cascade)
+  predecessor       SessionToken?    @relation("SessionToken_replacement")
+
+  @@index([sessionId])
+  @@map("session_tokens")
+}
+
+model AuthAttempt {
+  id                     String                     @id @default(uuid()) @db.Uuid
+  provider               AuthProvider               @default(telegram)
+  purpose                AuthAttemptPurpose
+  status                 AuthAttemptStatus          @default(pending)
+  targetUserId           String?                    @map("target_user_id") @db.Uuid
+  initiatingSessionId    String?                    @map("initiating_session_id") @db.Uuid
+  initiatorChallenge     String                     @map("initiator_challenge")
+  startPayloadHash       String                     @unique @map("start_payload_hash")
+  telegramSubject        String?                    @map("telegram_subject")
+  contactPhoneNormalized String?                    @map("contact_phone_normalized")
+  contactAcceptedAt      DateTime?                  @map("contact_accepted_at") @db.Timestamptz(3)
+  approvedAt             DateTime?                  @map("approved_at") @db.Timestamptz(3)
+  handoffCodeHash        String?                    @unique @map("handoff_code_hash")
+  createdAt              DateTime                   @default(now()) @map("created_at") @db.Timestamptz(3)
+  expiresAt              DateTime                   @map("expires_at") @db.Timestamptz(3)
+  failedExchangeCount    Int                        @default(0) @map("failed_exchange_count")
+  consumedSessionId      String?                    @unique @map("consumed_session_id") @db.Uuid
+  consumedIdentityId     String?                    @map("consumed_identity_id") @db.Uuid
+  targetUser             User?                      @relation("AuthAttempt_targetUser", fields: [targetUserId], references: [id], onDelete: Restrict, onUpdate: Cascade)
+  initiatingSession      AuthSession?               @relation("AuthAttempt_initiatingSession", fields: [initiatingSessionId, targetUserId], references: [id, userId], onDelete: Restrict, onUpdate: Cascade)
+  consumedSession        AuthSession?               @relation("AuthAttempt_consumedSession", fields: [consumedSessionId], references: [id], onDelete: Restrict, onUpdate: Cascade)
+  consumedIdentity       AuthIdentity?              @relation("AuthAttempt_consumedIdentity", fields: [consumedIdentityId, targetUserId], references: [id, userId], onDelete: Restrict, onUpdate: Cascade)
+  receipts               ExternalAuthEventReceipt[] @relation("ExternalAuthEventReceipt_attempt")
+  attemptAuditEvents     IdentityAuditEvent[]       @relation("IdentityAuditEvent_attempt")
+
+  @@index([status, expiresAt])
+  @@map("auth_attempts")
+}
+
+model ExternalAuthEventReceipt {
+  id              String       @id @default(uuid()) @db.Uuid
+  provider        AuthProvider @default(telegram)
+  externalEventId String       @map("external_event_id")
+  attemptId       String?      @map("attempt_id") @db.Uuid
+  receivedAt      DateTime     @default(now()) @map("received_at") @db.Timestamptz(3)
+  processedAt     DateTime?    @map("processed_at") @db.Timestamptz(3)
+  outcome         String?
+  attempt         AuthAttempt? @relation("ExternalAuthEventReceipt_attempt", fields: [attemptId], references: [id], onDelete: Restrict, onUpdate: Cascade)
+
+  @@unique([provider, externalEventId])
+  @@index([attemptId])
+  @@map("external_auth_event_receipts")
+}
+
+model IdentityAuditEvent {
+  id           String         @id @default(uuid()) @db.Uuid
+  occurredAt   DateTime       @default(now()) @map("occurred_at") @db.Timestamptz(3)
+  action       String
+  actorKind    AuditActorKind @map("actor_kind")
+  actorUserId  String?        @map("actor_user_id") @db.Uuid
+  targetUserId String?        @map("target_user_id") @db.Uuid
+  identityId   String?        @map("identity_id") @db.Uuid
+  sessionId    String?        @map("session_id") @db.Uuid
+  attemptId    String?        @map("attempt_id") @db.Uuid
+  outcome      String
+  reasonCode   String?        @map("reason_code")
+  actorUser    User?          @relation("IdentityAuditEvent_actorUser", fields: [actorUserId], references: [id], onDelete: Restrict, onUpdate: Cascade)
+  targetUser   User?          @relation("IdentityAuditEvent_targetUser", fields: [targetUserId], references: [id], onDelete: Restrict, onUpdate: Cascade)
+  identity     AuthIdentity?  @relation("IdentityAuditEvent_identity", fields: [identityId], references: [id], onDelete: Restrict, onUpdate: Cascade)
+  session      AuthSession?   @relation("IdentityAuditEvent_session", fields: [sessionId], references: [id], onDelete: Restrict, onUpdate: Cascade)
+  attempt      AuthAttempt?   @relation("IdentityAuditEvent_attempt", fields: [attemptId], references: [id], onDelete: Restrict, onUpdate: Cascade)
+
+  @@index([targetUserId, occurredAt])
+  @@map("identity_audit_events")
+}
+
+model AuthRateLimitBucket {
+  id              String    @id @default(uuid()) @db.Uuid
+  scope           String
+  keyHash         String    @map("key_hash")
+  windowStartedAt DateTime  @map("window_started_at") @db.Timestamptz(3)
+  requestCount    Int       @default(0) @map("request_count")
+  blockedUntil    DateTime? @map("blocked_until") @db.Timestamptz(3)
+  expiresAt       DateTime  @map("expires_at") @db.Timestamptz(3)
+
+  @@unique([scope, keyHash, windowStartedAt])
+  @@index([expiresAt])
+  @@map("auth_rate_limit_buckets")
+}
+
+enum RentalStatus {
+  reserved
+  waiting_pickup
+  opening_pickup
+  inspecting
+  active
+  opening_return
+  return_open
+  checking_return
+  review
+  expired
+  cancelled
+  completed
+}
+
+enum RentalPaymentState {
+  none
+  unresolved
+  confirmed
+  rejected
+}
+
+enum RentalStartReason {
+  confirmed
+  inspection_timeout
+}
+
+enum RentalOperation {
+  create_rental
+  cancel_rental
+}
+
+enum RentalRequestOutcome {
+  processing
+  succeeded
+  rejected
+}
+
+enum RentalJobKind {
+  reservation_expire
+  pickup_expire
+  inspection_expire
+}
+
+enum RentalJobStatus {
+  pending
+  running
+  succeeded
+  obsolete
+  failed
+}
+
+enum RentalActorKind {
+  user
+  system
+  worker
+}
+
+model RentalQuote {
+  id                 String @id @default(uuid()) @db.Uuid
+  userId             String @map("user_id") @db.Uuid
+  inventoryItemId    String @map("inventory_item_id") @db.Uuid
+  productId          String @map("product_id") @db.Uuid
+  cellId             String @map("cell_id") @db.Uuid
+  pickupPointId      String @map("pickup_point_id") @db.Uuid
+  tariffId           String @map("tariff_id") @db.Uuid
+  tariffRevision     Int @map("tariff_revision")
+  periodCode         TariffPeriod @map("period_code")
+  durationMinutes    Int @map("duration_minutes")
+  amountMinor        Int @map("amount_minor")
+  currency           String @db.Char(3)
+  catalogFingerprint String @map("catalog_fingerprint")
+  termsVersion       String @map("terms_version")
+  termsHash          String @map("terms_hash")
+  snapshotVersion    Int @default(1) @map("snapshot_version")
+  snapshot           Json @db.JsonB
+  createdAt          DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+  expiresAt          DateTime @map("expires_at") @db.Timestamptz(3)
+  user               User @relation(fields: [userId], references: [id], onDelete: Restrict)
+  inventoryItem      InventoryItem @relation(fields: [inventoryItemId], references: [id], onDelete: Restrict)
+  product            Product @relation(fields: [productId], references: [id], onDelete: Restrict)
+  cell               LockerCell @relation(fields: [cellId], references: [id], onDelete: Restrict)
+  pickupPoint        PickupPoint @relation(fields: [pickupPointId], references: [id], onDelete: Restrict)
+  tariff             Tariff @relation(fields: [tariffId], references: [id], onDelete: Restrict)
+  rentals            Rental[]
+
+  @@unique([id, userId, inventoryItemId, cellId, pickupPointId], map: "rental_quote_ownership_key")
+  @@index([userId, createdAt(sort: Desc), id(sort: Desc)])
+  @@index([expiresAt])
+  @@index([inventoryItemId])
+  @@index([tariffId])
+  @@map("rental_quotes")
+}
+
+model Rental {
+  paymentAttempts PaymentAttempt[]
+  id                   String @id @default(uuid()) @db.Uuid
+  quoteId              String @unique @map("quote_id") @db.Uuid
+  userId               String @map("user_id") @db.Uuid
+  inventoryItemId      String @map("inventory_item_id") @db.Uuid
+  productId            String @map("product_id") @db.Uuid
+  cellId               String @map("cell_id") @db.Uuid
+  pickupPointId        String @map("pickup_point_id") @db.Uuid
+  periodCode           TariffPeriod @map("period_code")
+  durationMinutes      Int @map("duration_minutes")
+  amountMinor          Int @map("amount_minor")
+  currency             String @db.Char(3)
+  termsVersion         String @map("terms_version")
+  termsHash            String @map("terms_hash")
+  termsAcceptedAt      DateTime @map("terms_accepted_at") @db.Timestamptz(3)
+  snapshotVersion      Int @default(1) @map("snapshot_version")
+  snapshot             Json @db.JsonB
+  status               RentalStatus @default(reserved)
+  version              Int @default(1)
+  paymentState         RentalPaymentState @default(none) @map("payment_state")
+  reservedAt           DateTime @map("reserved_at") @db.Timestamptz(3)
+  reservationExpiresAt DateTime @map("reservation_expires_at") @db.Timestamptz(3)
+  paymentConfirmedAt   DateTime? @map("payment_confirmed_at") @db.Timestamptz(3)
+  pickupExpiresAt      DateTime? @map("pickup_expires_at") @db.Timestamptz(3)
+  openedAt             DateTime? @map("opened_at") @db.Timestamptz(3)
+  inspectionDeadlineAt DateTime? @map("inspection_deadline_at") @db.Timestamptz(3)
+  startedAt            DateTime? @map("started_at") @db.Timestamptz(3)
+  startReason          RentalStartReason? @map("start_reason")
+  dueAt                DateTime? @map("due_at") @db.Timestamptz(3)
+  reviewFromStatus     RentalStatus? @map("review_from_status")
+  reviewReason         String? @map("review_reason")
+  closedAt             DateTime? @map("closed_at") @db.Timestamptz(3)
+  createdAt            DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt            DateTime @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(3)
+  quote                RentalQuote @relation(fields: [quoteId, userId, inventoryItemId, cellId, pickupPointId], references: [id, userId, inventoryItemId, cellId, pickupPointId], onDelete: Restrict, map: "rental_quote_ownership_fkey")
+  user                 User @relation(fields: [userId], references: [id], onDelete: Restrict)
+  inventoryItem        InventoryItem @relation(fields: [inventoryItemId], references: [id], onDelete: Restrict)
+  product              Product @relation(fields: [productId], references: [id], onDelete: Restrict)
+  cell                 LockerCell @relation(fields: [cellId], references: [id], onDelete: Restrict)
+  pickupPoint          PickupPoint @relation(fields: [pickupPointId], references: [id], onDelete: Restrict)
+  claims               InventoryClaim[]
+  requests             RentalRequest[]
+  jobs                 RentalJob[]
+  events               RentalEvent[]
+
+  @@unique([id, userId])
+  @@unique([id, inventoryItemId, cellId], map: "rental_claim_target_key")
+  @@index([userId, reservedAt(sort: Desc), id(sort: Desc)])
+  @@index([reservedAt(sort: Desc), id(sort: Desc)])
+  @@index([pickupPointId, reservedAt(sort: Desc), id(sort: Desc)])
+  @@map("rentals")
+}
+
+model InventoryClaim {
+  id              String @id @default(uuid()) @db.Uuid
+  rentalId        String @unique @map("rental_id") @db.Uuid
+  inventoryItemId String @map("inventory_item_id") @db.Uuid
+  cellId          String @map("cell_id") @db.Uuid
+  createdAt       DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+  releasedAt      DateTime? @map("released_at") @db.Timestamptz(3)
+  releaseReason   String? @map("release_reason")
+  rental          Rental @relation(fields: [rentalId, inventoryItemId, cellId], references: [id, inventoryItemId, cellId], onDelete: Restrict)
+  inventoryItem   InventoryItem @relation(fields: [inventoryItemId], references: [id], onDelete: Restrict)
+  cell            LockerCell @relation(fields: [cellId], references: [id], onDelete: Restrict)
+
+  @@map("inventory_claims")
+}
+
+model RentalRequest {
+  id             String @id @default(uuid()) @db.Uuid
+  userId         String @map("user_id") @db.Uuid
+  operation      RentalOperation
+  idempotencyKey String @map("idempotency_key") @db.Uuid
+  requestHash    String @map("request_hash")
+  rentalId       String? @map("rental_id") @db.Uuid
+  outcome        RentalRequestOutcome @default(processing)
+  httpStatus     Int? @map("http_status")
+  responseBody   Json? @map("response_body") @db.JsonB
+  createdAt      DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+  completedAt    DateTime? @map("completed_at") @db.Timestamptz(3)
+  user           User @relation(fields: [userId], references: [id], onDelete: Restrict)
+  rental         Rental? @relation(fields: [rentalId, userId], references: [id, userId], onDelete: Restrict)
+
+  @@unique([userId, operation, idempotencyKey], map: "rental_request_key")
+  @@index([rentalId, userId])
+  @@map("rental_requests")
+}
+
+model RentalJob {
+  id               String @id @default(uuid()) @db.Uuid
+  rentalId         String @map("rental_id") @db.Uuid
+  kind             RentalJobKind
+  expectedVersion  Int @map("expected_version")
+  expectedDeadline DateTime @map("expected_deadline") @db.Timestamptz(3)
+  runAt            DateTime @map("run_at") @db.Timestamptz(3)
+  status           RentalJobStatus @default(pending)
+  attempts         Int @default(0)
+  maxAttempts      Int @map("max_attempts")
+  leaseOwner       String? @map("lease_owner") @db.Uuid
+  leaseToken       Int @default(0) @map("lease_token")
+  lockedUntil      DateTime? @map("locked_until") @db.Timestamptz(3)
+  lastErrorCode    String? @map("last_error_code")
+  finishedAt       DateTime? @map("finished_at") @db.Timestamptz(3)
+  createdAt        DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt        DateTime @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(3)
+  rental           Rental @relation(fields: [rentalId], references: [id], onDelete: Restrict)
+
+  @@unique([rentalId, kind, expectedVersion], map: "rental_job_dedupe_key")
+  @@index([status, runAt, id])
+  @@index([status, lockedUntil])
+  @@map("rental_jobs")
+}
+
+model RentalEvent {
+  id          String @id @default(uuid()) @db.Uuid
+  rentalId    String @map("rental_id") @db.Uuid
+  sequence    Int
+  type        String
+  fromStatus  RentalStatus? @map("from_status")
+  toStatus    RentalStatus @map("to_status")
+  actorKind   RentalActorKind @map("actor_kind")
+  actorUserId String? @map("actor_user_id") @db.Uuid
+  occurredAt  DateTime @default(now()) @map("occurred_at") @db.Timestamptz(3)
+  effectiveAt DateTime @map("effective_at") @db.Timestamptz(3)
+  reasonCode  String? @map("reason_code")
+  requestId   String? @map("request_id") @db.Uuid
+  rental      Rental @relation(fields: [rentalId], references: [id], onDelete: Restrict)
+  actorUser   User? @relation(fields: [actorUserId], references: [id], onDelete: Restrict)
+
+  @@unique([rentalId, sequence])
+  @@map("rental_events")
+}
+
+
+enum PaymentAdapter { 
+  test
+}
+enum PaymentAttemptStatus {
+  pending
+  unresolved
+  succeeded
+  rejected
+}
+enum PaymentApplicationState {
+  none
+  applied
+  late
+  conflict
+}
+enum PaymentOutcome {
+  success
+  rejected
+  unknown
+}
+enum PaymentDisposition {
+  applied
+  observed
+  late
+  conflict
+}
+enum PaymentDispatchStatus {
+  pending
+  running
+  succeeded
+  failed
+}
+model PaymentAttempt {
+  id String @id @default(uuid()) @db.Uuid
+  rentalId String @map("rental_id") @db.Uuid
+  userId String @map("user_id") @db.Uuid
+  adapter PaymentAdapter @default(test)
+  idempotencyKey String @map("idempotency_key") @db.Uuid
+  requestHash String @map("request_hash")
+  amountMinor Int @map("amount_minor")
+  currency String @db.Char(3)
+  status PaymentAttemptStatus @default(pending)
+  version Int @default(1)
+  applicationState PaymentApplicationState @default(none) @map("application_state")
+  needsReview Boolean @default(false) @map("needs_review")
+  createdAt DateTime @map("created_at") @db.Timestamptz(3)
+  updatedAt DateTime @map("updated_at") @db.Timestamptz(3)
+  acceptedAt DateTime? @map("accepted_at") @db.Timestamptz(3)
+  rental Rental @relation(fields: [rentalId,userId], references: [id,userId], onDelete: Restrict)
+  user User @relation(fields: [userId], references: [id], onDelete: Restrict)
+  results PaymentResult[]
+  dispatch PaymentDispatchJob?
+  @@unique([userId,idempotencyKey])
+  @@index([rentalId,createdAt,id])
+  @@index([userId,createdAt,id])
+  @@map("payment_attempts")
+}
+model PaymentResult {
+  id String @id @default(uuid()) @db.Uuid
+  attemptId String @map("attempt_id") @db.Uuid
+  adapter PaymentAdapter
+  eventId String @map("event_id")
+  payloadHash String @map("payload_hash")
+  outcome PaymentOutcome
+  amountMinor Int @map("amount_minor")
+  currency String @db.Char(3)
+  isCanonical Boolean @map("is_canonical")
+  disposition PaymentDisposition
+  reasonCode String? @map("reason_code")
+  receivedAt DateTime @map("received_at") @db.Timestamptz(3)
+  adapterOccurredAt DateTime? @map("adapter_occurred_at") @db.Timestamptz(3)
+  appliedAt DateTime? @map("applied_at") @db.Timestamptz(3)
+  appliedRentalVersion Int? @map("applied_rental_version")
+  attempt PaymentAttempt @relation(fields: [attemptId], references: [id], onDelete: Restrict)
+  @@unique([adapter,eventId,payloadHash])
+  @@index([attemptId,receivedAt,id])
+  @@index([disposition,receivedAt,id])
+  @@map("payment_results")
+}
+model PaymentDispatchJob {
+  id String @id @default(uuid()) @db.Uuid
+  attemptId String @unique @map("attempt_id") @db.Uuid
+  status PaymentDispatchStatus @default(pending)
+  scenario PaymentOutcome
+  runAt DateTime @map("run_at") @db.Timestamptz(3)
+  attempts Int @default(0)
+  maxAttempts Int @map("max_attempts")
+  leaseOwner String? @map("lease_owner") @db.Uuid
+  leaseToken Int @default(0) @map("lease_token")
+  lockedUntil DateTime? @map("locked_until") @db.Timestamptz(3)
+  lastErrorCode String? @map("last_error_code")
+  createdAt DateTime @map("created_at") @db.Timestamptz(3)
+  updatedAt DateTime @map("updated_at") @db.Timestamptz(3)
+  finishedAt DateTime? @map("finished_at") @db.Timestamptz(3)
+  attempt PaymentAttempt @relation(fields: [attemptId], references: [id], onDelete: Restrict)
+  @@index([status,runAt,id])
+  @@index([status,lockedUntil])
+  @@map("payment_dispatch_jobs")
+}
