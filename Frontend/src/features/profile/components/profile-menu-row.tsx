@@ -1,7 +1,7 @@
-import { StyleSheet } from 'react-native';
+import { StyleSheet, View } from 'react-native';
 import Svg, { Path } from 'react-native-svg';
 
-import { uiSpacing } from '@/shared/theme/terem-tokens';
+import { uiSizes, uiSpacing } from '@/shared/theme/terem-tokens';
 import { useTheme } from '@/shared/theme/use-theme';
 import { DirectionIcon } from '@/shared/ui/direction-icon';
 import { MotionPressable } from '@/shared/ui/motion-pressable';
@@ -31,22 +31,28 @@ export function ProfileMenuRow({ title, icon, onPress, last }: ProfileMenuRowPro
       onPress={onPress}
       style={[styles.row, !last && { borderBottomWidth: 1, borderBottomColor: theme.border }]}
     >
-      <Svg aria-hidden={true} width={22} height={22} viewBox="0 0 24 24">
-        <Path d={icons[icon]} fill="none" stroke={theme.text} strokeWidth={1.8} strokeLinecap="round" strokeLinejoin="round" />
-      </Svg>
+      <View style={[styles.icon, { borderRightColor: theme.border, backgroundColor: theme.backgroundElement }]}>
+        <Svg aria-hidden width={22} height={22} viewBox="0 0 24 24">
+          <Path d={icons[icon]} fill="none" stroke={theme.text} strokeWidth={2} strokeLinecap="square" />
+        </Svg>
+      </View>
       <TeremText style={styles.title}>{title}</TeremText>
-      <DirectionIcon direction="next" size={18} color={theme.textSecondary} />
+      <DirectionIcon direction="forward" size={20} color={theme.text} />
     </MotionPressable>
   );
 }
 
 const styles = StyleSheet.create({
   row: {
-    minHeight: 56,
+    minHeight: uiSizes.touch,
     flexDirection: 'row',
     gap: uiSpacing.md,
     alignItems: 'center',
-    paddingVertical: uiSpacing.md,
+    paddingRight: uiSpacing.md,
   },
-  title: { flex: 1, fontWeight: '600' },
+  icon: {
+    width: uiSizes.touch, alignSelf: 'stretch', alignItems: 'center', justifyContent: 'center',
+    borderRightWidth: 1,
+  },
+  title: { flex: 1, fontWeight: '700', paddingVertical: uiSpacing.md },
 });

@@ -18,6 +18,6 @@ const styles = StyleSheet.create({
   root: { flexDirection: 'row', alignItems: 'center', gap: uiSpacing.md },
   label: { ...uiType.label },
   segments: { flex: 1, flexDirection: 'row', gap: uiSpacing.xs },
-  segment: { height: 6, flex: 1, borderRadius: 3 },
+  segment: { height: 6, flex: 1 },
   complete: { backgroundColor: uiColors.orange },
 });

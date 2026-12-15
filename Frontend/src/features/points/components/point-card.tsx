@@ -73,7 +73,7 @@ export function PointCard({ point, onOpen }: PointCardProps) {
             </TeremText>
             {available ? (
               <View style={styles.link}>
-                <TeremText variant="label" style={{ color: theme.accentText }}>Каталог</TeremText>
+                <TeremText variant="label" style={{ color: theme.accentText, textTransform: 'uppercase', fontSize: 12 }}>Каталог</TeremText>
                 <DirectionIcon direction="open" size={18} color={uiColors.orange} />
               </View>
             ) : null}
@@ -99,9 +99,9 @@ const styles = StyleSheet.create({
   hours: { fontSize: 14, lineHeight: 20 },
   footer: { paddingTop: uiSpacing.md, borderTopWidth: 1, gap: uiSpacing.sm },
   summary: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: uiSpacing.sm },
-  status: { fontVariant: ['tabular-nums'] },
+  status: { fontWeight: '800', fontVariant: ['tabular-nums'] },
   link: { marginLeft: 'auto', flexDirection: 'row', gap: uiSpacing.xs, alignItems: 'center' },
-  meter: { flexDirection: 'row', height: 5, gap: uiSpacing.xs, borderRadius: 2, overflow: 'hidden' },
-  segment: { flex: 1, borderRadius: 2 },
+  meter: { flexDirection: 'row', height: 7, gap: uiSpacing.xs, overflow: 'hidden' },
+  segment: { flex: 1 },
   caption: { fontSize: 13, lineHeight: 18 },
 });

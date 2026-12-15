@@ -1,7 +1,7 @@
 import { useRouter } from 'expo-router';
 import { useState } from 'react';
 import { ScrollView, StyleSheet, View } from 'react-native';
-import Svg, { Circle, Path } from 'react-native-svg';
+import Svg, { Path } from 'react-native-svg';
 
 import { authMessage, useSession } from '@/entities/session';
 import { useUser } from '@/entities/user';
@@ -24,12 +24,15 @@ const themes = [
 
 function ProfileBadge() {
   return (
-    <Svg aria-hidden={true} width={64} height={64} viewBox="0 0 64 64">
-      <Path fill={uiColors.orange} d="M0 0h54l10 10v54H0z" />
-      <Path fill="none" stroke={uiColors.ink} strokeWidth={2} d="M7 16V7h9m41 41v9h-9" />
-      <Circle cx={32} cy={24} r={9} fill={uiColors.ink} />
-      <Path d="M15 50v-3c0-15 34-15 34 0v3Z" fill={uiColors.ink} />
-    </Svg>
+    <View style={styles.badge}>
+      <View style={styles.slot} />
+      <Svg aria-hidden width={72} height={46} viewBox="0 18 72 46" fill={uiColors.ink}>
+        <Path d="M26 25l5-5h10l5 5v10l-6 7h-8l-6-7zM14 61v-7l13-8h18l13 8v7z" />
+      </Svg>
+      <Svg aria-hidden width={72} height={10} viewBox="0 0 72 10" fill={uiColors.ink}>
+        <Path d="M0 10V0h16L6 10zM13 10 23 0h10L23 10zM30 10 40 0h10L40 10zM47 10 57 0h10L57 10zM64 10l8-8v8z" />
+      </Svg>
+    </View>
   );
 }
 
@@ -72,7 +75,7 @@ export function ProfileScreen() {
     <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={styles.content}>
       <ScreenHeader title="Профиль" />
       <View style={styles.account}>
-        <View style={styles.identity}>
+        <TeremCard style={styles.identity}>
           <ProfileBadge />
           <View style={styles.name}>
             <TeremText variant="cardTitle" style={styles.displayName} numberOfLines={2}>{name}</TeremText>
@@ -84,7 +87,7 @@ export function ProfileScreen() {
               onRefresh={() => void action(false)}
             />
           ) : null}
-        </View>
+        </TeremCard>
 
         {message ? <TeremText accessibilityRole="alert">{message}</TeremText> : null}
         {account.status === 'error' ? (
@@ -105,7 +108,7 @@ export function ProfileScreen() {
         {feedback ? <TeremText accessibilityLiveRegion="polite">{feedback}</TeremText> : null}
       </View>
 
-      <TeremCard style={styles.menu}>
+      <TeremCard>
         <ProfileMenuRow icon="details" title="Личные данные" onPress={() => router.push('/profile/details')} />
         <ProfileMenuRow icon="notifications" title="Уведомления" onPress={() => router.push('/profile/notifications')} />
         <ProfileMenuRow icon="rentals" title="Мои аренды" onPress={() => router.navigate('/rental')} />
@@ -114,7 +117,7 @@ export function ProfileScreen() {
       </TeremCard>
 
       <View style={styles.appearance}>
-        <TeremText accessibilityRole="header" variant="label" style={styles.sectionTitle}>Тема приложения</TeremText>
+        <TeremText accessibilityRole="header" variant="cardTitle" style={styles.sectionTitle}>Тема приложения</TeremText>
         <TeremChoiceGroup options={themes} value={preference} onChange={setPreference} accessibilityLabel="Тема приложения" />
         <TeremText variant="caption" style={{ color: theme.textSecondary }}>Системная тема повторяет настройки устройства.</TeremText>
       </View>
@@ -126,13 +129,17 @@ export function ProfileScreen() {
 }
 
 const styles = StyleSheet.create({
-  content: { gap: uiSpacing.xl, paddingBottom: uiSpacing.xxl },
-  account: { gap: uiSpacing.lg },
-  identity: { flexDirection: 'row', alignItems: 'center', gap: uiSpacing.lg },
-  name: { flex: 1, gap: uiSpacing.xs },
-  displayName: { fontSize: 19, lineHeight: 24, textTransform: 'uppercase' },
-  subtitle: { fontSize: 14, lineHeight: 20 },
-  menu: { paddingHorizontal: uiSpacing.lg },
+  content: { gap: uiSpacing.lg, paddingBottom: uiSpacing.xxl },
+  account: { gap: uiSpacing.sm },
+  identity: { flexDirection: 'row', alignItems: 'center' },
+  badge: {
+    alignSelf: 'stretch', alignItems: 'center', justifyContent: 'space-between',
+    paddingTop: uiSpacing.sm, minHeight: 80, backgroundColor: uiColors.orange,
+  },
+  slot: { height: 4, width: 22, backgroundColor: uiColors.ink },
+  name: { flex: 1, gap: uiSpacing.xs, padding: uiSpacing.md },
+  displayName: { fontSize: 20, lineHeight: 24, textTransform: 'uppercase' },
+  subtitle: { fontSize: 14, lineHeight: 19 },
   appearance: { gap: uiSpacing.md },
-  sectionTitle: { fontSize: 17, lineHeight: 22 },
+  sectionTitle: { fontSize: 16, lineHeight: 21, textTransform: 'uppercase' },
 });

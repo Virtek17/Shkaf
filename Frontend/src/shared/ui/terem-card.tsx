@@ -5,12 +5,15 @@ import { useTheme } from '@/shared/theme/use-theme';
 export function TeremCard({ style, ...props }: ViewProps) {
   const theme = useTheme();
   return <View style={[styles.card, {
-    borderColor: theme.border,
+    borderColor: theme.outline,
     backgroundColor: theme.surface,
-    boxShadow: `0 ${uiSizes.shadow}px 0 ${theme.shadow}`,
+    boxShadow: `${uiSizes.shadow}px ${uiSizes.shadow}px 0 ${theme.shadow}`,
   }, style]} {...props} />;
 }
 
 const styles = StyleSheet.create({
-  card: { borderWidth: uiSizes.border, borderRadius: uiRadius.card, marginBottom: uiSizes.shadow },
+  card: {
+    borderWidth: uiSizes.border, borderRadius: uiRadius.card,
+    marginBottom: uiSizes.shadow, marginRight: uiSizes.shadow,
+  },
 });

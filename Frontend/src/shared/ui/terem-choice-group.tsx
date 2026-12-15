@@ -25,19 +25,19 @@ export function TeremChoiceGroup<T extends string>({ options, value, onChange, a
 
   return (
     <View accessibilityRole="radiogroup" accessibilityLabel={accessibilityLabel}
-      style={[styles.row, { backgroundColor: theme.backgroundElement }]}
-      onLayout={event => setWidth(event.nativeEvent.layout.width)}>
+      style={[styles.row, { borderColor: theme.outline, backgroundColor: theme.surface }]}
+      onLayout={event => setWidth(event.nativeEvent.layout.width - 2 * uiSizes.border)}>
       {index >= 0 && width > 0 ? (
-        <Animated.View pointerEvents="none" style={[styles.indicator, { width: step }, position]}>
-          <View style={[styles.highlight, { backgroundColor: theme.action }]} />
-        </Animated.View>
+        <Animated.View pointerEvents="none"
+          style={[styles.indicator, { width: step, backgroundColor: theme.action }, position]} />
       ) : null}
-      {options.map(option => {
+      {options.map((option, i) => {
         const selected = option.value === value;
         return (
           <MotionPressable key={option.value} accessibilityRole="radio" accessibilityLabel={option.label}
             aria-checked={selected} accessibilityState={{ checked: selected, selected }}
-            onPress={() => onChange(option.value)} style={styles.option}>
+            onPress={() => onChange(option.value)}
+            style={[styles.option, i > 0 && { borderLeftWidth: uiSizes.border, borderLeftColor: theme.outline }]}>
             {renderIcon?.(option.value, theme.text)}
             <Text style={[styles.label, { color: theme.text }]}>{option.label}</Text>
           </MotionPressable>
@@ -48,12 +48,14 @@ export function TeremChoiceGroup<T extends string>({ options, value, onChange, a
 }
 
 const styles = StyleSheet.create({
-  row: { flexDirection: 'row', borderRadius: uiRadius.card, overflow: 'hidden' },
+  row: { flexDirection: 'row', borderWidth: uiSizes.border, borderRadius: uiRadius.control, overflow: 'hidden' },
   option: {
     minHeight: uiSizes.touch, flex: 1, flexDirection: 'row', gap: 6,
     justifyContent: 'center', alignItems: 'center', padding: uiSpacing.xs,
   },
-  label: { ...uiType.label, textAlign: 'center', flexShrink: 1 },
-  indicator: { position: 'absolute', top: 0, bottom: 0, left: 0, padding: 3 },
-  highlight: { flex: 1, borderRadius: uiRadius.control },
+  label: {
+    ...uiType.label, fontWeight: '800', fontSize: 12, textTransform: 'uppercase',
+    letterSpacing: 0.2, textAlign: 'center', flexShrink: 1,
+  },
+  indicator: { position: 'absolute', top: 0, bottom: 0, left: 0 },
 });

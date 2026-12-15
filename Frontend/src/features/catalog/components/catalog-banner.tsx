@@ -21,19 +21,19 @@ export function CatalogBanner({ point, onSelect, onClear }: Props) {
   return (
     <View style={styles.banner}>
       <View style={[styles.row, point && compact && styles.stack]}>
-        <BeriLogo width={compact ? 100 : 122} color={theme.text} />
+        <BeriLogo width={compact ? 120 : point ? 128 : 152} color={theme.text} />
         <View style={styles.location}>
           <MotionPressable accessibilityRole="button"
             accessibilityLabel={point ? `Сменить пункт, ${point.name}, ${point.address}` : 'Все пункты, выбрать пункт выдачи'}
             onPress={onSelect} style={styles.select}>
             <LocationPin />
             <View style={styles.copy}>
-              <TeremText variant="label" numberOfLines={2}>{point?.name ?? 'Все пункты'}</TeremText>
+              <TeremText variant="label" style={styles.point} numberOfLines={2}>{point?.name ?? 'Все пункты'}</TeremText>
               {point ? <TeremText variant="caption" numberOfLines={1} style={{ color: theme.textSecondary }}>
                 {point.address}
               </TeremText> : null}
             </View>
-            <DirectionIcon direction="next" size={14} color={theme.textSecondary} />
+            <DirectionIcon direction="next" size={16} color={theme.text} />
           </MotionPressable>
           {point ? (
             <MotionPressable accessibilityRole="button" accessibilityLabel="Показать все пункты"
@@ -53,7 +53,8 @@ export function CatalogBanner({ point, onSelect, onClear }: Props) {
 }
 
 const styles = StyleSheet.create({
-  banner: { gap: uiSpacing.sm, paddingBottom: uiSpacing.sm },
+  banner: { gap: uiSpacing.sm, paddingBottom: uiSpacing.md },
+  point: { fontWeight: '800', fontSize: 13, textTransform: 'uppercase' },
   row: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: uiSpacing.md },
   stack: { flexDirection: 'column', alignItems: 'stretch' },
   location: { flexDirection: 'row', alignItems: 'center', flexShrink: 1 },

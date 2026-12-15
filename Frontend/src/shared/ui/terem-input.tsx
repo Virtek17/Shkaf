@@ -15,7 +15,7 @@ export function TeremInput({ label, error, leading, trailing, onFocus, onBlur, s
 
   return <View style={styles.wrapper}>
     {label ? <Text style={[uiType.label, { color: theme.text }]}>{label}</Text> : null}
-    <View style={[styles.field, { borderColor: theme.border, backgroundColor: theme.surface }]}>
+    <View style={[styles.field, { borderColor: theme.outline, backgroundColor: theme.surface }]}>
       {leading}
       <TextInput
         accessibilityLabel={label ?? props.placeholder}
@@ -26,7 +26,7 @@ export function TeremInput({ label, error, leading, trailing, onFocus, onBlur, s
         onFocus={event => { setFocused(true); onFocus?.(event); }}
         onBlur={event => { setFocused(false); onBlur?.(event); }}
       />
-      {trailing}
+      {trailing ? <View style={[styles.trailing, { borderLeftColor: theme.border }]}>{trailing}</View> : null}
       <Animated.View pointerEvents="none" style={[styles.ring, { borderColor: error ? uiColors.danger : uiColors.orange }, focusStyle]} />
     </View>
     {error ? <Text accessibilityRole="alert" style={[styles.error, { color: theme.errorText }]}>{error}</Text> : null}
@@ -36,6 +36,7 @@ export function TeremInput({ label, error, leading, trailing, onFocus, onBlur, s
 const styles = StyleSheet.create({
   wrapper: { gap: uiSpacing.sm },
   field: { borderRadius: uiRadius.control, flexDirection: 'row', alignItems: 'center', borderWidth: uiSizes.border },
+  trailing: { borderLeftWidth: uiSizes.border, alignSelf: 'stretch', justifyContent: 'center' },
   input: {
     flex: 1, minWidth: 0, minHeight: uiSizes.input - 2, paddingHorizontal: uiSpacing.md, fontSize: 16,
     outlineStyle: 'solid', outlineWidth: 0,

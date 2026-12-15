@@ -1,6 +1,6 @@
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import { useMemo, useState } from 'react';
-import { SectionList, StyleSheet, View } from 'react-native';
+import { SectionList, StyleSheet, useWindowDimensions, View } from 'react-native';
 import Animated, { FadeIn, useReducedMotion } from 'react-native-reanimated';
 import { usePickupPoint } from '@/entities/pickup-point';
 import { useCatalog, type CatalogItem } from '@/entities/product';
@@ -21,6 +21,8 @@ function RowGap() {
 
 export function CatalogScreen() {
   const reduced = useReducedMotion();
+  const { width, fontScale } = useWindowDimensions();
+  const compact = width / fontScale < 360;
   const params = useLocalSearchParams<{ point?: string | string[] }>();
   const pointId = typeof params.point === 'string' ? params.point : undefined;
   const point = usePickupPoint(pointId);
@@ -70,6 +72,7 @@ export function CatalogScreen() {
       }
       renderSectionHeader={() => (
         <CatalogFilters
+          compact={compact}
           query={query}
           onQueryChange={setQuery}
           category={category}
@@ -105,7 +108,7 @@ export function CatalogScreen() {
       renderItem={({ item, index }) => (
         <Animated.View style={styles.cardRow}
           entering={reduced || index > 2 ? undefined : FadeIn.duration(uiMotion.enter).delay(index * 35)}>
-          {item.map(product => <ProductCard key={product.id} product={product} />)}
+          {item.map(product => <ProductCard key={product.id} product={product} compact={compact} />)}
           {item.length === 1 ? <View style={styles.placeholder} /> : null}
         </Animated.View>
       )}

@@ -44,7 +44,7 @@ export function ProductGallery({ urls, name }: { urls: readonly ProductImage[]; 
   }
 
   return (
-    <View style={[styles.gallery, { borderColor: theme.border }]}>
+    <View style={[styles.gallery, { borderColor: theme.outline }]}>
       <View style={styles.frame} onLayout={event => setWidth(event.nativeEvent.layout.width)}>
         {!multiple ? <ProductPhoto uri={urls[0] ?? null} name={name} /> : width > 0 ? (
           <FlatList
@@ -95,6 +95,6 @@ const styles = StyleSheet.create({
   controls: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingHorizontal: uiSpacing.sm },
   control: { width: uiSizes.touch, height: uiSizes.touch, alignItems: 'center', justifyContent: 'center' },
   pages: { flexDirection: 'row', alignItems: 'center', gap: 6 },
-  mark: { height: 6, borderRadius: 3 },
+  mark: { height: 6 },
   note: { textAlign: 'center', color: uiColors.muted },
 });

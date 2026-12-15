@@ -6,7 +6,7 @@ import Animated, { useAnimatedStyle, useReducedMotion, useSharedValue, withTimin
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { ScreenFrame } from '@/shared/layout/screen-frame';
 import { screenLayout } from '@/shared/theme/screen-layout';
-import { uiMotion, uiSizes, uiSpacing, uiType } from '@/shared/theme/terem-tokens';
+import { uiColors, uiMotion, uiSizes, uiSpacing, uiType } from '@/shared/theme/terem-tokens';
 import { MaxContentWidth } from '@/shared/theme/theme';
 import { useTheme } from '@/shared/theme/use-theme';
 import { MotionPressable } from '@/shared/ui/motion-pressable';
@@ -30,9 +30,7 @@ export default function AppTabs() {
         <TabList asChild>
           <View accessibilityRole="tablist" style={StyleSheet.flatten([styles.bar, {
             marginBottom: Math.max(insets.bottom, uiSpacing.md),
-            backgroundColor: theme.surface,
-            borderColor: theme.border,
-            boxShadow: `0 5px 16px ${theme.shadow}`,
+            borderColor: theme.outline,
           }])}>
             {tabs.map(tab => (
               <TabTrigger key={tab.name} name={tab.name} href={tab.href} asChild>
@@ -90,7 +88,7 @@ function TabButton({ icon, label, isFocused, ...props }: TabButtonProps) {
       accessibilityLabel={label} aria-selected={isFocused} accessibilityState={{ selected: isFocused }}>
       <Animated.View pointerEvents="none" style={[styles.highlight, { backgroundColor: theme.action }, active]} />
       <View>
-        <TabIcon name={icon} color={isFocused ? theme.text : theme.textSecondary} />
+        <TabIcon name={icon} color={isFocused ? theme.text : uiColors.paper} />
       </View>
       <Animated.View style={[styles.caption, reveal]}>
         <Text numberOfLines={1} adjustsFontSizeToFit maxFontSizeMultiplier={1.3}
@@ -110,13 +108,18 @@ const styles = StyleSheet.create({
   slot: { flex: 1, minHeight: 0 },
   bar: {
     width: '100%', maxWidth: 460, alignSelf: 'center', flexDirection: 'row',
-    marginTop: uiSpacing.sm, padding: 6, borderWidth: uiSizes.border, borderRadius: 32,
+    marginTop: uiSpacing.sm, padding: 5, borderWidth: uiSizes.border, backgroundColor: uiColors.ink,
   },
   button: {
     flexDirection: 'row', flexGrow: 1, flexShrink: 1, minWidth: uiSizes.touch, minHeight: uiSizes.touch,
     alignItems: 'center', justifyContent: 'center',
   },
-  highlight: { ...StyleSheet.absoluteFill, borderRadius: 24 },
+  highlight: {
+    ...StyleSheet.absoluteFill, marginHorizontal: 5, transform: [{ skewX: '-11deg' }],
+  },
   caption: { overflow: 'hidden', flexShrink: 1 },
-  label: { ...uiType.label, paddingLeft: uiSpacing.sm },
+  label: {
+    ...uiType.label, paddingLeft: uiSpacing.sm, textTransform: 'uppercase',
+    fontSize: 13, fontWeight: '900', letterSpacing: 0.3,
+  },
 });

@@ -13,7 +13,7 @@ type Props = { direction: keyof typeof paths; color: string; size?: number };
 export function DirectionIcon({ direction, color, size = 22 }: Props) {
   return (
     <Svg aria-hidden={true} width={size} height={size} viewBox="0 0 24 24">
-      <Path d={paths[direction]} stroke={color} fill="none" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round" />
+      <Path d={paths[direction]} stroke={color} fill="none" strokeWidth={2.5} strokeLinecap="square" strokeLinejoin="miter" />
     </Svg>
   );
 }

@@ -2,10 +2,11 @@ import { Redirect, useRouter } from 'expo-router';
 import { useState } from 'react';
 import { KeyboardAvoidingView, Platform, ScrollView, StyleSheet, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import Svg, { Path } from 'react-native-svg';
 
 import { authMessage, useSession } from '@/entities/session';
 import { ScreenFrame } from '@/shared/layout/screen-frame';
-import { uiColors, uiSpacing } from '@/shared/theme/terem-tokens';
+import { uiColors, uiSizes, uiSpacing } from '@/shared/theme/terem-tokens';
 import { useTheme } from '@/shared/theme/use-theme';
 import { BackButton } from '@/shared/ui/back-button';
 import { ScreenHeader } from '@/shared/ui/screen-header';
@@ -19,7 +20,24 @@ const modes = [
   { value: 'register', label: 'Регистрация' },
 ] as const;
 
-type FormError = { field?: 'login' | 'password'; message: string };
+type Field = 'login' | 'password';
+type FormError = { field?: Field; message: string };
+
+const fieldIcons: Record<Field, string> = {
+  login: 'M8 5l2-2h4l2 2v4l-2 2h-4L8 9zM3 21v-3l5-4h8l5 4v3z',
+  password: 'M4 10h16v11H4zM7 10V6l3-3h4l3 3v4M12 14v3',
+};
+
+function FieldIcon({ field }: { field: Field }) {
+  const theme = useTheme();
+  return (
+    <View pointerEvents="none" style={[styles.icon, { borderRightColor: theme.border, backgroundColor: theme.backgroundElement }]}>
+      <Svg aria-hidden width={22} height={22} viewBox="0 0 24 24">
+        <Path d={fieldIcons[field]} fill="none" stroke={theme.text} strokeWidth={2} strokeLinecap="square" />
+      </Svg>
+    </View>
+  );
+}
 
 export function SignInScreen() {
   const { status, controller } = useSession();
@@ -85,6 +103,7 @@ export function SignInScreen() {
           <View style={styles.form}>
             <TeremInput
               label="Логин"
+              leading={<FieldIcon field="login" />}
               value={login}
               onChangeText={value => {
                 setLogin(value);
@@ -100,6 +119,7 @@ export function SignInScreen() {
             <View style={styles.password}>
               <TeremInput
                 label="Пароль"
+                leading={<FieldIcon field="password" />}
                 value={password}
                 onChangeText={value => {
                   setPassword(value);
@@ -132,7 +152,7 @@ export function SignInScreen() {
             disabled={busy || status === 'loading'}
             onPress={() => void submit()}
           />
-          <TeremText variant="caption" style={{ color: theme.textSecondary }}>
+          <TeremText variant="caption" style={[styles.note, { color: theme.textSecondary }]}>
             Тестовый вход по логину и паролю без подтверждения по SMS.
             {Platform.OS === 'web' ? ' В браузере сессия действует до обновления страницы.' : ''}
           </TeremText>
@@ -150,10 +170,15 @@ const styles = StyleSheet.create({
     alignSelf: 'center',
     paddingHorizontal: uiSpacing.lg,
     paddingTop: uiSpacing.sm,
-    gap: uiSpacing.xl,
+    gap: uiSpacing.lg,
   },
   top: { gap: uiSpacing.lg },
   form: { gap: uiSpacing.lg },
+  icon: {
+    width: uiSizes.touch, alignSelf: 'stretch', justifyContent: 'center', alignItems: 'center',
+    borderRightWidth: 1,
+  },
   password: { gap: uiSpacing.sm },
+  note: { borderLeftWidth: 3, borderLeftColor: uiColors.orange, paddingLeft: uiSpacing.md, fontSize: 13, lineHeight: 18 },
   alert: { borderLeftWidth: 3, borderLeftColor: uiColors.danger, paddingLeft: uiSpacing.md },
 });

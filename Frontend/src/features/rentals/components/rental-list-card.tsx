@@ -67,8 +67,8 @@ export function RentalListCard({ rental, statusLabel, price, onOpen }: Props) {
 const styles = StyleSheet.create({
   card: { padding: uiSpacing.lg, gap: uiSpacing.sm },
   status: { flexDirection: 'row', alignItems: 'center', gap: uiSpacing.sm },
-  dot: { width: 8, height: 8, borderRadius: 4 },
-  statusLabel: { flex: 1 },
+  dot: { width: 8, height: 8 },
+  statusLabel: { flex: 1, textTransform: 'uppercase', fontSize: 12, letterSpacing: 0.4 },
   name: { fontWeight: '700', fontSize: 20, lineHeight: 26 },
   date: { flexDirection: 'row', alignItems: 'center', gap: uiSpacing.xs },
   dateText: { flex: 1, fontSize: 14, lineHeight: 20 },

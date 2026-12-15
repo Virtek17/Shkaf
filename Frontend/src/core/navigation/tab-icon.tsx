@@ -14,16 +14,16 @@ function Glyph({ name }: { name: TabIconName }) {
     case 'catalog':
       return (
         <>
-          <Rect x={2.5} y={2.5} width={7.5} height={7.5} rx={2} />
-          <Rect x={14} y={2.5} width={7.5} height={7.5} rx={2} transform="rotate(12 17.75 6.25)" />
-          <Rect x={2.5} y={14} width={7.5} height={7.5} rx={2} />
-          <Rect x={14} y={14} width={7.5} height={7.5} rx={2} />
+          <Rect x={2.5} y={2.5} width={7.5} height={7.5} />
+          <Rect x={14} y={2.5} width={7.5} height={7.5} />
+          <Rect x={2.5} y={14} width={7.5} height={7.5} />
+          <Rect x={14} y={14} width={7.5} height={7.5} />
         </>
       );
     case 'rentals':
       return (
         <>
-          <Path d="M9 19H5a3 3 0 0 1-3-3V8.5a3 3 0 0 1 3-3h13a3 3 0 0 1 3 3V10M8 5.5V4a2 2 0 0 1 2-2h3a2 2 0 0 1 2 2v1.5M2 10.5q4 1.8 8.5 1.8" />
+          <Path d="M9 19H2V6h19v3M8 6V2.5h7V6M2 11h8" />
           <Circle cx={17} cy={17} r={5} />
           <Path d="M17 14.5V17l1.6 1" />
         </>
@@ -41,7 +41,7 @@ function Glyph({ name }: { name: TabIconName }) {
 export function TabIcon({ name, color }: { name: TabIconName; color: string }) {
   return (
     <Svg aria-hidden width={24} height={24} viewBox="0 0 24 24" fill="none"
-      stroke={color} strokeWidth={1.9} strokeLinecap="round" strokeLinejoin="round">
+      stroke={color} strokeWidth={2.2} strokeLinecap="square" strokeLinejoin="miter">
       <Glyph name={name} />
     </Svg>
   );

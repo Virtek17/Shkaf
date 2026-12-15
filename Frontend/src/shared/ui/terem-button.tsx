@@ -15,7 +15,7 @@ import {
   type TextStyle,
 } from "react-native";
 
-import { DirectionIcon } from './direction-icon';
+import Svg, { Path } from 'react-native-svg';
 import { MotionPressable } from './motion-pressable';
 
 type TeremButtonProps = Omit<
@@ -50,7 +50,8 @@ export function TeremButton({
   const accent = variant === "accent";
   const backgroundColor = disabled ? theme.backgroundSelected
     : accent ? theme.action : secondary ? theme.surface : theme.text;
-  const borderColor = secondary && !disabled ? theme.border : backgroundColor;
+  const borderColor = secondary && !disabled ? theme.outline : backgroundColor;
+  const raised = !disabled && !compact && !iconOnly && !secondary;
   const labelColor = disabled ? theme.textSecondary
     : accent || secondary ? theme.text : theme.background;
 
@@ -59,9 +60,15 @@ export function TeremButton({
       accessibilityRole="button"
       accessibilityLabel={accessibilityLabel ?? label}
       disabled={disabled}
+      depth={raised ? 2 : 0}
       style={[
         styles.base,
         { backgroundColor, borderColor },
+        raised && {
+          marginRight: uiSizes.shadow,
+          marginBottom: uiSizes.shadow,
+          boxShadow: `${uiSizes.shadow}px ${uiSizes.shadow}px 0 ${accent ? theme.shadow : theme.action}`,
+        },
         compact && styles.compact,
         iconOnly && styles.iconOnly,
         showArrow && styles.withArrow,
@@ -81,7 +88,9 @@ export function TeremButton({
       ) : null}
       {showArrow ? (
         <View style={styles.arrow}>
-          <DirectionIcon direction="forward" size={23} color={labelColor} />
+          <Svg aria-hidden width={compact ? 30 : 40} height={22} viewBox="0 0 40 22">
+            <Path fill={labelColor} d="M0 8h26V1l14 10-14 10v-7H0Z" />
+          </Svg>
         </View>
       ) : null}
     </MotionPressable>
@@ -107,10 +116,10 @@ const styles = StyleSheet.create({
     minHeight: uiSizes.touch,
     paddingHorizontal: 0,
   },
-  withArrow: { paddingLeft: uiSpacing.lg, paddingRight: uiSizes.touch },
+  withArrow: { paddingLeft: uiSpacing.lg, paddingRight: uiSizes.touch + uiSpacing.lg },
   label: {
     fontFamily: uiFonts.display,
-    fontSize: 16,
+    fontSize: 17,
     flexGrow: 1,
     flexShrink: 1,
     minWidth: 0,

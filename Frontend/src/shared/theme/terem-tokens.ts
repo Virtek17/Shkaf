@@ -1,4 +1,4 @@
-/** Канонические значения UI-кита «Терем». */
+/** Базовые цвета и размеры UI-кита «БЕРИ». */
 export const uiColors = {
   ink: "#111111",
   orange: "#FF4D00",
@@ -24,9 +24,9 @@ export const uiSizes = {
   button: 56,
   input: 52,
   border: 1,
-  shadow: 3,
+  shadow: 4,
 } as const;
-export const uiRadius = { none: 0, small: 4, control: 6, card: 8 } as const;
+export const uiRadius = { none: 0, small: 0, control: 0, card: 0 } as const;
 export const uiFonts = { display: "Lozung" } as const;
 
 export const uiType = {

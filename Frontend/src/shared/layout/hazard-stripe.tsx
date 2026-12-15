@@ -3,7 +3,7 @@ import { useId } from "react";
 import { StyleSheet, View } from "react-native";
 import Svg, { Defs, Path, Pattern, Rect } from "react-native-svg";
 
-export const hazardStripeHeight = 7;
+export const hazardStripeHeight = 9;
 
 /** Повторяющийся рисунок сохраняет размер диагоналей при любой ширине экрана. */
 export function HazardStripe() {
@@ -20,7 +20,7 @@ export function HazardStripe() {
         <Defs>
           <Pattern id={id} width={28} height={hazardStripeHeight} patternUnits="userSpaceOnUse">
             <Rect width={28} height={hazardStripeHeight} fill={uiColors.orange} />
-            <Path d="M-7 0H7L14 7H0ZM21 0H35L42 7H28Z" fill={uiColors.ink} />
+            <Path d="M9 0H23L14 9H0Z" fill={uiColors.ink} />
           </Pattern>
         </Defs>
         <Rect width="100%" height="100%" fill={`url(#${id})`} />
