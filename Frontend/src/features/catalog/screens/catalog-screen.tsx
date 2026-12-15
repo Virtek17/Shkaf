@@ -1,139 +1,113 @@
-import { useDebouncedValue } from '@/shared/hooks/use-debounced-value';
-import { usePickupPoint } from '@/entities/pickup-point';
 import { useLocalSearchParams, useRouter } from 'expo-router';
-import { useCatalog, type CatalogItem } from "@/entities/product";
-import { useTheme } from "@/shared/theme/use-theme";
-import { FailureState } from "@/shared/ui/failure-state";
-import { SearchIcon } from "@/shared/ui/icons";
-import { ScreenHeader } from "@/shared/ui/screen-header";
-import { TeremButton } from "@/shared/ui/terem-button";
-import { TeremText } from "@/shared/ui/terem-text";
-import { useMemo, useState } from "react";
-import {
-  Keyboard,
-  SectionList,
-  StyleSheet,
-  TextInput,
-  View,
-} from "react-native";
-import { ProductCard } from "../components/product-card";
-import {
-  catalogCategories,
-  productRows,
-  type CatalogCategory,
-} from "../model/catalog-filter";
+import { useMemo, useState } from 'react';
+import { SectionList, StyleSheet, View } from 'react-native';
+import Animated, { FadeIn, useReducedMotion } from 'react-native-reanimated';
+import { usePickupPoint } from '@/entities/pickup-point';
+import { useCatalog, type CatalogItem } from '@/entities/product';
+import { useDebouncedValue } from '@/shared/hooks/use-debounced-value';
+import { uiMotion, uiSpacing } from '@/shared/theme/terem-tokens';
+import { FailureState } from '@/shared/ui/failure-state';
+import { TeremButton } from '@/shared/ui/terem-button';
+import { TeremText } from '@/shared/ui/terem-text';
+import { CatalogBanner } from '../components/catalog-banner';
+import { CatalogFilters } from '../components/catalog-filters';
+import { CatalogLoading } from '../components/catalog-loading';
+import { ProductCard } from '../components/product-card';
+import { filterAvailability, productRows, type CatalogCategory } from '../model/catalog-filter';
+
+function RowGap() {
+  return <View style={styles.gap} />;
+}
 
 export function CatalogScreen() {
-  const theme = useTheme();
+  const reduced = useReducedMotion();
   const params = useLocalSearchParams<{ point?: string | string[] }>();
   const pointId = typeof params.point === 'string' ? params.point : undefined;
   const point = usePickupPoint(pointId);
-  const selectedPoint = point.data;
   const router = useRouter();
-  const [category, setCategory] = useState<CatalogCategory>("all");
-  const [query, setQuery] = useState("");
+  const [category, setCategory] = useState<CatalogCategory>('all');
+  const [query, setQuery] = useState('');
+  const [onlyAvailable, setOnlyAvailable] = useState(false);
   const settledQuery = useDebouncedValue(query.trim());
-  const catalog = useCatalog({ q: settledQuery, category: category === 'all' ? undefined : category, pickupPointId: pointId });
+  const catalog = useCatalog({
+    q: settledQuery,
+    category: category === 'all' ? undefined : category,
+    pickupPointId: pointId,
+  });
   const loading = catalog.loading || settledQuery !== query.trim();
-  const rows = useMemo(() => productRows(loading ? [] : catalog.data ?? []), [loading, catalog.data]);
+  const products = useMemo(() => filterAvailability(loading ? [] : catalog.data ?? [], onlyAvailable),
+    [loading, catalog.data, onlyAvailable]);
+  const sections = useMemo(() => [{ key: 'catalog', data: productRows(products) }], [products]);
   const reload = () => { catalog.reload(); if (pointId) point.reload(); };
-  const sections = useMemo(() => [{ key: "catalog", data: rows }], [rows]);
+  const clearPoint = () => router.setParams({ point: undefined });
+  const filtered = Boolean(query.trim() || category !== 'all' || onlyAvailable);
 
-  if (pointId && !selectedPoint) return <FailureState
-    title={point.loading ? 'Загружаем пункт…' : point.error ? 'Не удалось загрузить пункт' : 'Пункт не найден'}
-    message={point.error ? 'Проверьте соединение и повторите попытку.' : undefined}
-    onRetry={point.error ? point.reload : point.loading ? undefined : () => router.setParams({ point: undefined })} />;
+  if (pointId && !point.data) {
+    if (point.loading) return <CatalogLoading />;
+    return <FailureState
+      title={point.error ? 'Не удалось загрузить пункт' : 'Пункт не найден'}
+      message={point.error ? 'Проверьте соединение и повторите попытку.' : undefined}
+      onRetry={point.error ? point.reload : clearPoint} />;
+  }
+
   return (
     <SectionList<CatalogItem[]>
+      initialNumToRender={4}
+      maxToRenderPerBatch={4}
       style={styles.screen}
       sections={sections}
-      refreshing={loading}
+      refreshing={catalog.refreshing}
       onRefresh={reload}
       stickySectionHeadersEnabled
       showsVerticalScrollIndicator={false}
       keyboardShouldPersistTaps="handled"
       keyboardDismissMode="on-drag"
-      keyExtractor={(row) => row.map((product) => product.id).join(":")}
+      keyExtractor={row => row.map(product => product.id).join(':')}
       contentContainerStyle={styles.listContent}
-      ItemSeparatorComponent={() => <View style={styles.cardGap} />}
+      ItemSeparatorComponent={RowGap}
       ListHeaderComponent={
-        <View style={styles.banner}>
-          <ScreenHeader
-            title="Бери."
-            titleText2="Пользуйся."
-            titleText3="Возвращай."
-          />
-        </View>
+        <CatalogBanner point={point.data} onSelect={() => router.navigate('/points')} onClear={clearPoint} />
       }
       renderSectionHeader={() => (
-        <View style={[styles.filters, { backgroundColor: theme.background }]}>
-          {selectedPoint ? <View style={{ gap: 8 }}>
-            <TeremText variant="label" accent>{selectedPoint.name} · {selectedPoint.address}</TeremText>
-            {selectedPoint.status === 'unavailable' ? <TeremText>{selectedPoint.unavailableReason ?? 'Пункт на обслуживании.'}</TeremText> : null}
-            <TeremButton compact label="Сменить пункт" variant="secondary" onPress={() => router.navigate('/points')} />
-            <TeremButton compact label="Все пункты" variant="secondary" onPress={() => router.setParams({ point: undefined })} />
-          </View> : null}
-          <View style={styles.searchBar}>
-            <TextInput
-              accessibilityLabel="Найти вещь"
-              value={query}
-              onChangeText={setQuery}
-              onSubmitEditing={Keyboard.dismiss}
-              maxLength={100}
-              returnKeyType="search"
-              style={[
-                styles.input,
-                { color: theme.text, borderColor: theme.text },
-              ]}
-              placeholder="Найти вещь"
-              placeholderTextColor={theme.textSecondary}
-            />
-            <TeremButton
-              icon={<SearchIcon width={24} height={24} />}
-              accessibilityLabel="Поиск"
-              onPress={Keyboard.dismiss}
-            />
-          </View>
-          <TeremButton compact variant="secondary" label={loading ? "Загружаем…" : "Обновить"} disabled={loading} onPress={reload} />
-          <View style={styles.buttonRow}>
-            {catalogCategories.map((option) => (
-              <TeremButton
-                key={option.value}
-                variant={category === option.value ? "accent" : "secondary"}
-                accessibilityState={{ selected: category === option.value }}
-                compact
-                label={option.label}
-                onPress={() => setCategory(option.value)}
-              />
-            ))}
-          </View>
-        </View>
+        <CatalogFilters
+          query={query}
+          onQueryChange={setQuery}
+          category={category}
+          onCategoryChange={setCategory}
+          onlyAvailable={onlyAvailable}
+          onToggle={() => setOnlyAvailable(previous => !previous)}
+          count={loading || catalog.error ? undefined : products.length}
+          loading={loading}
+          onRefresh={reload}
+        />
       )}
-      renderSectionFooter={() =>
-        loading ? <FailureState title="Загружаем товары…" /> : catalog.error ? <FailureState title="Каталог недоступен" message="Не удалось загрузить товары. Проверьте соединение и повторите попытку." onRetry={catalog.reload} /> : rows.length ? null : (
-          <View style={styles.empty}>
-            <TeremText variant="label">Ничего не найдено</TeremText>
+      renderSectionFooter={() => {
+        if (loading) return <CatalogLoading />;
+        if (catalog.error) {
+          return <FailureState title="Каталог недоступен" message="Проверьте соединение и повторите попытку." onRetry={reload} />;
+        }
+        if (products.length) return null;
+        return (
+          <View style={styles.empty} accessibilityLiveRegion="polite">
+            <TeremText variant="label">{filtered ? 'Ничего не найдено' : 'Пока нет вещей'}</TeremText>
             <TeremText>
-              Попробуйте другую категорию или измените запрос.
+              {filtered ? 'Попробуйте изменить запрос или сбросить фильтры.' : 'Загляните сюда позже или посмотрите другие пункты.'}
             </TeremText>
-            <TeremButton
-              label="Сбросить фильтры"
-              variant="secondary"
-              onPress={() => {
-                setCategory("all");
-                setQuery("");
-              }}
-            />
+            {filtered ? (
+              <TeremButton label="Сбросить фильтры" variant="secondary"
+                onPress={() => { setCategory('all'); setQuery(''); setOnlyAvailable(false); }} />
+            ) : (
+              <TeremButton label="К пунктам выдачи" variant="secondary" onPress={() => router.navigate('/points')} />
+            )}
           </View>
-        )
-      }
-      renderItem={({ item }) => (
-        <View style={styles.cardRow}>
-          {item.map((product) => (
-            <ProductCard key={product.id} product={product} />
-          ))}
+        );
+      }}
+      renderItem={({ item, index }) => (
+        <Animated.View style={styles.cardRow}
+          entering={reduced || index > 2 ? undefined : FadeIn.duration(uiMotion.enter).delay(index * 35)}>
+          {item.map(product => <ProductCard key={product.id} product={product} />)}
           {item.length === 1 ? <View style={styles.placeholder} /> : null}
-        </View>
+        </Animated.View>
       )}
     />
   );
@@ -141,14 +115,9 @@ export function CatalogScreen() {
 
 const styles = StyleSheet.create({
   screen: { flex: 1 },
-  listContent: { paddingBottom: 8 },
-  banner: { marginBottom: 12 },
-  filters: { gap: 12, paddingBottom: 12 },
-  searchBar: { flexDirection: "row", gap: 8 },
-  input: { flex: 1, minWidth: 0, padding: 10, borderWidth: 1 },
-  buttonRow: { flexDirection: "row", flexWrap: "wrap", gap: 8 },
-  cardRow: { flexDirection: "row", gap: 12, alignItems: "stretch" },
-  cardGap: { height: 12 },
+  listContent: { paddingBottom: uiSpacing.xl },
+  cardRow: { flexDirection: 'row', gap: uiSpacing.md, alignItems: 'stretch' },
+  gap: { height: uiSpacing.md },
   placeholder: { flex: 1 },
-  empty: { paddingVertical: 20, gap: 12 },
+  empty: { paddingVertical: uiSpacing.xl, gap: uiSpacing.md },
 });

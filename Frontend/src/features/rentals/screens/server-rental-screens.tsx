@@ -1,3 +1,8 @@
+import { RefreshButton } from '@/shared/ui/search-field';
+import { TeremChoiceGroup } from '@/shared/ui/terem-choice-group';
+import { ScreenHeader } from '@/shared/ui/screen-header';
+import { RentalEmptyState } from '../components/rental-empty-state';
+import { RentalListCard } from '../components/rental-list-card';
 import { TestPaymentPanel } from '../components/test-payment-panel';
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { AppState, ScrollView, StyleSheet, View } from 'react-native';
@@ -25,8 +30,18 @@ function Frame({ title, children }: { title: string; children: ReactNode }) {
   const router = useRouter();
   return <ScreenFrame><ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={s.content}><RentalHeading step={1} header="АРЕНДА" code="БЕРИ / RENTAL" title={title} onBack={() => router.canGoBack() ? router.back() : router.replace('/')} />{children}</ScrollView></ScreenFrame>;
 }
-function Guard({ children }: { children: ReactNode }) {
+function Guard({ children, tab = false }: { children: ReactNode; tab?: boolean }) {
   const session = useSession(); const router = useRouter();
+  if (tab && session.status !== 'authenticated') return <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={s.list}>
+    <ScreenHeader title="Мои аренды" />
+    {session.status === 'loading' ? (
+      <TeremText accessibilityLiveRegion="polite">Восстанавливаем сессию…</TeremText>
+    ) : (
+      <RentalEmptyState mode="guest">
+        <TeremButton label="Войти" variant="accent" trailingArrow onPress={() => router.push('/sign-in')} />
+      </RentalEmptyState>
+    )}
+  </ScrollView>;
   if (session.status !== 'authenticated') return <Frame title="ВОЙДИТЕ."><TeremText>{session.status === 'loading' ? 'Восстанавливаем сессию…' : 'Для аренды нужен аккаунт.'}</TeremText><TeremButton label="Войти" onPress={() => router.push('/sign-in')} /></Frame>;
   return <View key={session.user?.sessionId} style={{ flex: 1 }}>{children}</View>;
 }
@@ -87,7 +102,7 @@ function Checkout() {
     <TeremButton label="Мои аренды" variant="secondary" onPress={() => router.push('/rental')} />
   </Frame>;
 }
-export function LiveRentalsScreen() { return <Guard><RentalList /></Guard>; }
+export function LiveRentalsScreen() { return <Guard tab><RentalList /></Guard>; }
 function RentalList() {
   const { api, owner, current } = useApi(); const router = useRouter();
   const [filter, setFilter] = useState('active'); const [data, setData] = useState<{ owner: string; filter: string; items: Rental[]; nextCursor: string | null } | null>(null);
@@ -102,16 +117,29 @@ function RentalList() {
   useFocusEffect(useCallback(() => { void load(); const sub = AppState.addEventListener('change', state => { if (state === 'active') void load(); }); return () => sub.remove(); }, [load]));
   const shown = data?.filter === filter && data.owner === owner ? data : null;
   const recover = async () => { if (!saved || lock.current) return; lock.current = true; setBusy(true); try { const rentalId = await api.book(saved); await bookingStorage.write(owner, null); if (current()) router.push({ pathname: '/rental-flow/[id]', params: { id: rentalId, rentalId } }); } catch (e) { if (e instanceof ApiError && [400,404,409,410].includes(e.status)) { await bookingStorage.write(owner, null); if (current()) setSaved(null); } if (current()) setError(message(e)); } finally { lock.current = false; if (current()) setBusy(false); } };
-  return <Frame title="МОИ АРЕНДЫ">
-    <TeremButton label="Активные" variant={filter === 'active' ? 'accent' : 'secondary'} onPress={() => setFilter('active')} />
-    <TeremButton label="История" variant={filter === 'history' ? 'accent' : 'secondary'} onPress={() => setFilter('history')} />
-    <TeremButton label={busy ? 'Обновляем…' : 'Обновить'} disabled={busy} onPress={() => void load()} />
+  return <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={s.list}>
+    <View style={s.listHeader}>
+      <View style={{ flex: 1 }}><ScreenHeader title="Мои аренды" /></View>
+      <RefreshButton loading={busy} onRefresh={() => void load()} />
+    </View>
+    <TeremChoiceGroup accessibilityLabel="Список аренд" value={filter} onChange={setFilter}
+      options={[{ value: 'active', label: 'Активные' }, { value: 'history', label: 'История' }]} />
     {saved ? <TeremButton label="Восстановить запрос брони" disabled={busy} onPress={() => void recover()} /> : null}
-    {error ? <TeremText>{error}</TeremText> : null}
-    {!busy && !shown?.items.length ? <TeremText>Здесь пока нет аренд.</TeremText> : null}
-    {shown?.items.map(r => <RentalPanel key={r.rentalId}><TeremText variant="section">{r.product.name}</TeremText><TeremText>{labels[r.status] ?? r.status} · {money(r.amountMinor)}</TeremText><TeremButton label="Открыть" onPress={() => router.push({ pathname: '/rental-flow/[id]', params: { id: r.rentalId, rentalId: r.rentalId } })} /></RentalPanel>)}
+    {error ? <TeremText accessibilityRole="alert">{error}</TeremText> : null}
+    {!busy && !error && shown?.items.length === 0 ? (
+      <RentalEmptyState mode={filter === 'history' ? 'history' : 'active'} />
+    ) : null}
+    {shown?.items.map(r => (
+      <RentalListCard
+        key={r.rentalId}
+        rental={r}
+        statusLabel={labels[r.status] ?? r.status}
+        price={money(r.amountMinor)}
+        onOpen={() => router.push({ pathname: '/rental-flow/[id]', params: { id: r.rentalId, rentalId: r.rentalId } })}
+      />
+    ))}
     {shown?.nextCursor ? <TeremButton label="Ещё" disabled={busy} onPress={async () => { setBusy(true); try { const page = await api.list(filter, shown.nextCursor!); if (current()) setData({ owner, filter, items: [...shown.items, ...page.items], nextCursor: page.nextCursor }); } catch(e) { if (current()) setError(message(e)); } finally { if (current()) setBusy(false); } }} /> : null}
-  </Frame>;
+  </ScrollView>;
 }
 export function LiveRentalFlowScreen() { const p = useLocalSearchParams(); return <Guard><Detail key={JSON.stringify([p.id, p.rentalId])} /></Guard>; }
 function Detail() {
@@ -127,4 +155,8 @@ function Detail() {
     <TeremButton label="Обновить" onPress={() => void load()} />
   </Frame>;
 }
-const s = StyleSheet.create({ content: { padding: 16, gap: 16, paddingBottom: 40, width: '100%', maxWidth: 480, alignSelf: 'center' } });
+const s = StyleSheet.create({
+  listHeader: { flexDirection: 'row', alignItems: 'center' },
+  list: { flexGrow: 1, gap: 16, paddingBottom: 32 },
+  content: { padding: 16, gap: 16, paddingBottom: 40, width: '100%', maxWidth: 480, alignSelf: 'center' },
+});

@@ -4,7 +4,7 @@ import Svg, { Defs, Path, Pattern, Rect } from 'react-native-svg';
 
 import { uiColors } from '@/shared/theme/terem-tokens';
 
-const gridSize = 26;
+const gridSize = 30;
 
 export function GridBackground({ dark = false }: { dark?: boolean }) {
   const id = useId();
@@ -17,8 +17,8 @@ export function GridBackground({ dark = false }: { dark?: boolean }) {
             <Path
               d={`M ${gridSize} 0 H 0 V ${gridSize}`}
               fill="none"
-              stroke={dark ? '#292929' : uiColors.grid}
-              strokeWidth={0.7}
+              stroke={dark ? '#252628' : uiColors.grid}
+              strokeWidth={0.8}
             />
           </Pattern>
         </Defs>

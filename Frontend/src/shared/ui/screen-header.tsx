@@ -1,32 +1,12 @@
-import { ThemedText } from "@/shared/ui/themed-text";
-import { StyleSheet, View } from "react-native";
+import { StyleSheet } from 'react-native';
+import { TeremText } from './terem-text';
 
-export function ScreenHeader({
-  title,
-  titleText2,
-  titleText3,
-}: {
-  title: string;
-  titleText2?: string;
-  titleText3?: string;
-}) {
-  return (
-    <View>
-      <ThemedText style={styles.title} type="subtitle">
-        {title} <ThemedText style={styles.accentTitle}>{titleText2}</ThemedText>{" "}
-        {titleText3}
-      </ThemedText>
-    </View>
-  );
+export function ScreenHeader({ title }: { title: string }) {
+  return <TeremText accessibilityRole="header" variant="section" style={styles.title}>
+    {title}
+  </TeremText>;
 }
 
 const styles = StyleSheet.create({
-  title: {
-    fontSize: 30,
-    lineHeight: 30,
-  },
-  accentTitle: {
-    color: "#FD4F03",
-    fontSize: 30,
-  },
+  title: { fontSize: 26, lineHeight: 32, textTransform: 'uppercase' },
 });

@@ -1,6 +1,8 @@
 import { useSession } from '@/entities/session';
 import { useUser, validateProfile, profileMessage } from '@/entities/user';
+import { uiColors, uiSpacing } from '@/shared/theme/terem-tokens';
 import { useTheme } from '@/shared/theme/use-theme';
+import { TeremCard } from '@/shared/ui/terem-card';
 import { TeremButton } from '@/shared/ui/terem-button';
 import { TeremInput } from '@/shared/ui/terem-input';
 import { TeremText } from '@/shared/ui/terem-text';
@@ -13,7 +15,7 @@ export function AccountSection({ section }: { section: 'details' | 'notification
   if (session.status === 'loading') return <TeremText>Восстанавливаем сессию…</TeremText>;
   if (session.status !== 'authenticated') return <>
     <TeremText>{session.status === 'unavailable' ? 'Не удалось восстановить сессию. Повторите подключение в профиле.' : 'Войдите, чтобы посмотреть и изменить свои данные.'}</TeremText>
-    <TeremButton label={session.status === 'unavailable' ? 'В профиль' : 'Войти'} onPress={() => router.push(session.status === 'unavailable' ? '/profile' : '/sign-in')} />
+    <TeremButton variant="accent" trailingArrow label={session.status === 'unavailable' ? 'В профиль' : 'Войти'} onPress={() => router.push(session.status === 'unavailable' ? '/profile' : '/sign-in')} />
   </>;
   if (account.status === 'loading') return <TeremText>Загружаем профиль…</TeremText>;
   if (!account.profile) return <>
@@ -24,6 +26,7 @@ export function AccountSection({ section }: { section: 'details' | 'notification
 }
 
 function DetailsForm() {
+  const theme = useTheme();
   const { profile, saving, error, controller } = useUser();
   const [name, setName] = useState(profile!.name); const [email, setEmail] = useState(profile!.email);
   const [message, setMessage] = useState(''); const [localError, setLocalError] = useState('');
@@ -38,13 +41,12 @@ function DetailsForm() {
     } catch (cause) { setLocalError(profileMessage(cause)); }
   }
   return <>
-    <TeremText>Личные данные вашего аккаунта.</TeremText>
     <TeremInput label="Имя" value={name} maxLength={100} editable={!saving} autoComplete="given-name" onChangeText={value => { setName(value); setMessage(''); setLocalError(''); }} />
     <TeremInput label="Электронная почта (необязательно)" value={email} maxLength={254} editable={!saving} keyboardType="email-address" autoCapitalize="none" autoCorrect={false} autoComplete="email" onChangeText={value => { setEmail(value); setMessage(''); setLocalError(''); }} />
-    <TeremText variant="caption">Email — контактное поле. Логин для входа не изменится.</TeremText>
+    <TeremText variant="caption" style={{ color: theme.textSecondary }}>Адрес нужен для связи. Логин для входа не изменится.</TeremText>
     {localError || error ? <TeremText accessibilityRole="alert">{localError || error}</TeremText> : null}
-    <TeremButton label={saving ? 'Сохраняем…' : 'Сохранить'} disabled={saving} onPress={() => void save()} />
-    {message ? <TeremText accessibilityLiveRegion="polite" accent>{message}</TeremText> : null}
+    <TeremButton variant="accent" label={saving ? 'Сохраняем…' : 'Сохранить'} disabled={saving} onPress={() => void save()} />
+    {message ? <TeremText accessibilityLiveRegion="polite" style={{ color: theme.positiveText }}>{message}</TeremText> : null}
   </>;
 }
 function RemindersForm() {
@@ -57,13 +59,22 @@ function RemindersForm() {
     catch { /* Controller retains the previous value and exposes the safe error. */ }
   }
   return <>
-    <View style={[styles.row, { borderColor: theme.text }]}>
-      <View style={styles.flex}><TeremText variant="label">Напоминания о возврате</TeremText><TeremText>{saving ? 'Сохраняем…' : 'Ваш выбор сохраняется в аккаунте.'}</TeremText></View>
-      <Switch accessibilityLabel="Напоминания о возврате" disabled={saving} value={profile!.reminders} onValueChange={enabled => void save(enabled)} trackColor={{ true: '#FF4D00' }} />
-    </View>
+    <TeremCard style={styles.row}>
+      <View style={styles.flex}><TeremText variant="label">Напоминания о возврате</TeremText><TeremText style={[styles.helper, { color: theme.textSecondary }]}>{saving ? 'Сохраняем…' : 'Ваш выбор сохраняется в аккаунте.'}</TeremText></View>
+      <Switch accessibilityLabel="Напоминания о возврате" disabled={saving} value={profile!.reminders} onValueChange={enabled => void save(enabled)} trackColor={{ true: uiColors.orange }} />
+    </TeremCard>
     {error ? <TeremText accessibilityRole="alert">{error}</TeremText> : null}
-    {message ? <TeremText accessibilityLiveRegion="polite" accent>{message}</TeremText> : null}
-    <TeremText>Отправка уведомлений ещё не подключена. Настройка сохраняет предпочтение, но не включает push и рекламные рассылки.</TeremText>
+    {message ? <TeremText accessibilityLiveRegion="polite" style={{ color: theme.positiveText }}>{message}</TeremText> : null}
+    <TeremText style={[styles.helper, { color: theme.textSecondary }]}>Отправка уведомлений ещё не подключена. Этот выбор не включает push-уведомления и рекламные рассылки.</TeremText>
   </>;
 }
-const styles = StyleSheet.create({ flex: { flex: 1 }, row: { flexDirection: 'row', alignItems: 'center', gap: 12, paddingVertical: 16, borderTopWidth: 1, borderBottomWidth: 1 } });
+const styles = StyleSheet.create({
+  flex: { flex: 1, gap: uiSpacing.xs },
+  row: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: uiSpacing.md,
+    padding: uiSpacing.lg,
+  },
+  helper: { fontSize: 14, lineHeight: 20 },
+});

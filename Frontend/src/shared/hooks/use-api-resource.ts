@@ -15,6 +15,7 @@ export function useApiResource<T>(key: string, load: (signal: AbortSignal) => Pr
     return () => controller.abort();
   }, [request]);
   const current = result.request === request;
+  const refreshing = !current && result.request?.key === key && result.request.revision !== revision;
   return { data: current ? result.data : undefined, error: current ? result.error : null,
-    loading: !current, reload: () => setRevision(value => value + 1) };
+    loading: !current, refreshing, reload: () => setRevision(value => value + 1) };
 }

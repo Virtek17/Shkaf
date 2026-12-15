@@ -1,19 +1,22 @@
 import {
-  uiColors,
   uiFonts,
   uiSizes,
+  uiRadius,
   uiSpacing,
 } from "@/shared/theme/terem-tokens";
 import { useTheme } from "@/shared/theme/use-theme";
 import type { ReactNode } from "react";
 import {
-  Pressable,
   StyleSheet,
   Text,
+  View,
   type PressableProps,
   type StyleProp,
   type TextStyle,
 } from "react-native";
+
+import { DirectionIcon } from './direction-icon';
+import { MotionPressable } from './motion-pressable';
 
 type TeremButtonProps = Omit<
   PressableProps,
@@ -43,102 +46,80 @@ export function TeremButton({
   const theme = useTheme();
   const iconOnly = !label;
   const showArrow = trailingArrow && !iconOnly && !disabled;
-  const isDark = theme.background === "#000000";
-  const backgroundColor = disabled
-    ? uiColors.disabled
-    : variant === "accent"
-      ? uiColors.orange
-      : variant === "secondary"
-        ? theme.background
-        : isDark
-          ? theme.backgroundElement
-          : uiColors.ink;
-  const borderColor = disabled
-    ? uiColors.disabled
-    : variant === "accent"
-      ? uiColors.orange
-      : theme.text;
-  const labelColor = disabled
-    ? uiColors.paper
-    : variant === "secondary"
-      ? theme.text
-      : uiColors.paper;
+  const secondary = variant === "secondary";
+  const accent = variant === "accent";
+  const backgroundColor = disabled ? theme.backgroundSelected
+    : accent ? theme.action : secondary ? theme.surface : theme.text;
+  const borderColor = secondary && !disabled ? theme.border : backgroundColor;
+  const labelColor = disabled ? theme.textSecondary
+    : accent || secondary ? theme.text : theme.background;
 
   return (
-    <Pressable
+    <MotionPressable
       accessibilityRole="button"
       accessibilityLabel={accessibilityLabel ?? label}
       disabled={disabled}
-      style={({ pressed }) => [
+      style={[
         styles.base,
         { backgroundColor, borderColor },
         compact && styles.compact,
         iconOnly && styles.iconOnly,
         showArrow && styles.withArrow,
-        pressed && !disabled && styles.pressed,
       ]}
       {...props}
     >
       {icon}
       {label ? (
         <Text
-          numberOfLines={1}
+          numberOfLines={2}
           adjustsFontSizeToFit
           minimumFontScale={0.8}
-          style={[styles.label, { color: labelColor }, labelStyle]}
+          style={[styles.label, { color: labelColor }, showArrow && styles.actionLabel, compact && styles.compactLabel, labelStyle]}
         >
           {label.toLocaleUpperCase("ru-RU")}
         </Text>
       ) : null}
       {showArrow ? (
-        <Text
-          style={[
-            styles.arrow,
-            { color: variant === "accent" ? uiColors.paper : uiColors.orange },
-          ]}
-        >
-          →
-        </Text>
+        <View style={styles.arrow}>
+          <DirectionIcon direction="forward" size={23} color={labelColor} />
+        </View>
       ) : null}
-    </Pressable>
+    </MotionPressable>
   );
 }
 
 const styles = StyleSheet.create({
   base: {
     minHeight: uiSizes.button,
-    backgroundColor: uiColors.ink,
-    borderColor: uiColors.ink,
+    borderRadius: uiRadius.control,
     borderWidth: uiSizes.border,
     flexDirection: "row",
     alignItems: "center",
     justifyContent: "center",
     paddingHorizontal: uiSpacing.lg,
+    paddingVertical: uiSpacing.sm,
     gap: uiSpacing.sm,
   },
-  compact: { minHeight: 30 },
+  compact: { minHeight: uiSizes.touch, paddingHorizontal: uiSpacing.sm },
   iconOnly: {
     width: uiSizes.touch,
     height: uiSizes.touch,
     minHeight: uiSizes.touch,
     paddingHorizontal: 0,
   },
-  withArrow: { paddingHorizontal: uiSizes.touch },
-  pressed: { opacity: 0.78 },
+  withArrow: { paddingLeft: uiSpacing.lg, paddingRight: uiSizes.touch },
   label: {
-    color: uiColors.paper,
     fontFamily: uiFonts.display,
-    fontSize: 18,
+    fontSize: 16,
     flexGrow: 1,
     flexShrink: 1,
     minWidth: 0,
     textAlign: "center",
     includeFontPadding: true,
   },
+  actionLabel: { textAlign: "left" },
+  compactLabel: { fontSize: 14 },
   arrow: {
-    color: uiColors.orange,
-    fontSize: 30,
-    lineHeight: 32,
     position: "absolute",
     right: uiSpacing.lg,
   },

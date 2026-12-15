@@ -2,7 +2,8 @@ import { Fonts } from "@/shared/theme/theme";
 import { useTheme } from "@/shared/theme/use-theme";
 import { StepProgress } from "@/shared/ui/step-progress";
 import { TeremText } from "@/shared/ui/terem-text";
-import { Pressable, StyleSheet, View } from "react-native";
+import { MotionPressable } from '@/shared/ui/motion-pressable';
+import { StyleSheet, View } from "react-native";
 import { RentalIcon } from "./rental-icon";
 import { RentalTitle } from "./rental-title";
 
@@ -25,7 +26,7 @@ export function RentalHeading({
   return (
     <View style={s.heading}>
       <View style={s.header}>
-        <Pressable
+        <MotionPressable
           accessibilityRole="button"
           accessibilityLabel="Назад"
           onPress={onBack}
@@ -34,7 +35,7 @@ export function RentalHeading({
           <View style={{ transform: [{ rotate: "180deg" }] }}>
             <RentalIcon name="arrow" size={21} />
           </View>
-        </Pressable>
+        </MotionPressable>
         <TeremText
           variant="label"
           numberOfLines={1}
@@ -50,7 +51,7 @@ export function RentalHeading({
           {code}
         </TeremText>
         {onDemo ? (
-          <Pressable
+          <MotionPressable
             accessibilityRole="button"
             accessibilityLabel="Открыть демосценарии"
             onPress={onDemo}
@@ -59,7 +60,7 @@ export function RentalHeading({
             <TeremText variant="caption" accent style={s.demoText}>
               ДЕМО
             </TeremText>
-          </Pressable>
+          </MotionPressable>
         ) : null}
       </View>
       <View style={s.progress}>
@@ -74,14 +75,14 @@ const s = StyleSheet.create({
   heading: { gap: 12 },
   header: { minHeight: 40, flexDirection: "row", alignItems: "center", gap: 6 },
   back: {
-    width: 34,
-    minHeight: 44,
+    width: 48,
+    minHeight: 48,
     alignItems: "flex-start",
     justifyContent: "center",
   },
   headerLabel: { fontSize: 11, flexShrink: 1 },
   code: { fontFamily: Fonts.mono, fontSize: 9, marginLeft: "auto" },
-  demo: { minHeight: 44, justifyContent: "center", paddingLeft: 4 },
+  demo: { minHeight: 48, justifyContent: "center", paddingLeft: 4 },
   demoText: { fontSize: 8, fontWeight: "700" },
   progress: { maxWidth: 260 },
 });

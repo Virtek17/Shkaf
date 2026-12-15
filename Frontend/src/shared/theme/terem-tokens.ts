@@ -24,9 +24,9 @@ export const uiSizes = {
   button: 56,
   input: 52,
   border: 1,
-  shadow: 5,
+  shadow: 3,
 } as const;
-export const uiRadius = { none: 0, small: 4, card: 8 } as const;
+export const uiRadius = { none: 0, small: 4, control: 6, card: 8 } as const;
 export const uiFonts = { display: "Lozung" } as const;
 
 export const uiType = {
@@ -37,3 +37,6 @@ export const uiType = {
   label: { fontSize: 14, lineHeight: 18, fontWeight: "700" },
   caption: { fontSize: 12, lineHeight: 16, fontWeight: "400" },
 } as const;
+
+// Milliseconds. Reanimated follows the system reduced-motion preference.
+export const uiMotion = { press: 85, settle: 180, enter: 240 } as const;

@@ -1,19 +1,30 @@
 import { StyleSheet, Text, View } from 'react-native';
-import { uiColors, uiSpacing, uiType } from '@/shared/theme/terem-tokens';
+import { uiRadius, uiSpacing } from '@/shared/theme/terem-tokens';
 
 type StatusBadgeProps = { label: string; tone: 'available' | 'active' | 'unavailable' };
 
+// Opaque tints keep the label legible on a photo in either theme.
+const tones = {
+  available: { surface: '#E1F7EC', text: '#126343', dot: '#159760' },
+  active: { surface: '#FFF0E8', text: '#9C3500', dot: '#DC4D00' },
+  unavailable: { surface: '#EFEFF0', text: '#515257', dot: '#797A80' },
+};
+
 export function StatusBadge({ label, tone }: StatusBadgeProps) {
-  return <View style={[styles.badge, tone === 'available' && styles.available, tone === 'active' && styles.active, tone === 'unavailable' && styles.unavailable]}>
-    <Text style={[styles.label, tone === 'unavailable' && styles.unavailableLabel]}>{label}</Text>
-  </View>;
+  const colors = tones[tone];
+  return (
+    <View style={[styles.badge, { backgroundColor: colors.surface }]}>
+      <View style={[styles.dot, { backgroundColor: colors.dot }]} />
+      <Text style={[styles.label, { color: colors.text }]}>{label}</Text>
+    </View>
+  );
 }
 
 const styles = StyleSheet.create({
-  badge: { alignSelf: 'flex-start', paddingHorizontal: uiSpacing.sm, paddingVertical: uiSpacing.xs },
-  available: { backgroundColor: uiColors.success },
-  active: { backgroundColor: uiColors.orange },
-  unavailable: { backgroundColor: uiColors.disabled },
-  label: { ...uiType.label, color: uiColors.paper, textTransform: 'uppercase' },
-  unavailableLabel: { color: uiColors.ink },
+  badge: {
+    alignSelf: 'flex-start', flexDirection: 'row', alignItems: 'center', gap: 5, maxWidth: '100%',
+    borderRadius: uiRadius.small, paddingHorizontal: uiSpacing.sm, paddingVertical: 3,
+  },
+  dot: { width: 6, height: 6, borderRadius: 3 },
+  label: { fontSize: 11, lineHeight: 14, fontWeight: '700', flexShrink: 1 },
 });

@@ -1,30 +1,107 @@
-import type { PickupPoint } from '@/entities/pickup-point';
-import { useTheme } from '@/shared/theme/use-theme';
-import { uiColors } from '@/shared/theme/terem-tokens';
-import { TeremButton } from '@/shared/ui/terem-button';
-import { TeremText } from '@/shared/ui/terem-text';
-import Svg, { Path } from 'react-native-svg';
 import { StyleSheet, View } from 'react-native';
-export function PointCard({ point, inventory, onOpen }: { point: PickupPoint; inventory: string; onOpen: () => void }) {
- const theme = useTheme();
- const available = point.status === 'available';
- return <View style={[styles.shadow, { backgroundColor: theme.text }]}>
-  <View style={[styles.card, { backgroundColor: theme.background, borderColor: theme.text }]}>
-   <View style={styles.heading}>
-    <Svg width={32} height={40} viewBox="0 0 24 24"><Path fill={available ? uiColors.orange : theme.textSecondary} d="M12 2a7 7 0 0 0-7 7c0 5 7 13 7 13s7-8 7-13a7 7 0 0 0-7-7Zm0 10a3 3 0 1 1 0-6 3 3 0 0 1 0 6Z" /></Svg>
-    <View style={styles.details}><TeremText variant="cardTitle">{point.name.toLocaleUpperCase('ru-RU')}</TeremText><TeremText>{point.address}</TeremText></View>
-   </View>
-   <View style={styles.status}><View style={[styles.dot, { backgroundColor: available ? uiColors.success : theme.textSecondary }]} /><TeremText variant="label">{available ? 'Доступен' : 'Временно недоступен'}</TeremText></View>
-   <TeremText style={{ color: theme.textSecondary }}>{point.hours}</TeremText>
-   <TeremText>{available ? inventory : point.unavailableReason ?? 'Выберите другой пункт.'}</TeremText>
-   <TeremButton label={available ? 'Открыть каталог' : 'Недоступно'} labelStyle={styles.buttonLabel} trailingArrow disabled={!available} onPress={onOpen} />
-  </View>
- </View>;
+import { DirectionIcon } from '@/shared/ui/direction-icon';
+import { LocationPin } from '@/shared/ui/location-pin';
+import type { PickupPoint } from '@/entities/pickup-point';
+import { uiColors, uiSpacing } from '@/shared/theme/terem-tokens';
+import { useTheme } from '@/shared/theme/use-theme';
+import { MotionPressable } from '@/shared/ui/motion-pressable';
+import { TeremCard } from '@/shared/ui/terem-card';
+import { TeremText } from '@/shared/ui/terem-text';
+
+type PointCardProps = {
+  point: PickupPoint;
+  onOpen: () => void;
+};
+
+function InventoryMeter({ availableCount, totalCount }: PickupPoint['inventory']) {
+  const theme = useTheme();
+  // Use one segment per item while it remains legible. Large inventories use a single bar.
+  if (totalCount > 12) {
+    return (
+      <View style={[styles.meter, { backgroundColor: theme.backgroundSelected }]}>
+        <View style={{ width: `${100 * availableCount / totalCount}%`, backgroundColor: theme.positiveText }} />
+      </View>
+    );
+  }
+  return (
+    <View style={styles.meter}>
+      {Array.from({ length: totalCount }, (_, index) => (
+        <View key={index} style={[
+          styles.segment,
+          { backgroundColor: index < availableCount ? theme.positiveText : theme.backgroundSelected },
+        ]} />
+      ))}
+    </View>
+  );
 }
+
+export function PointCard({ point, onOpen }: PointCardProps) {
+  const theme = useTheme();
+  const available = point.status === 'available';
+  const { totalCount, availableCount, categories } = point.inventory;
+  const categoryNames = categories.map(category => category === 'technology' ? 'Техника' : 'Для отдыха').join(' · ');
+  const stock = totalCount ? `Доступно ${availableCount} из ${totalCount}` : 'Каталог пока пуст';
+  const status = available ? stock : 'Временно недоступен';
+  const caption = available
+    ? totalCount ? categoryNames : ''
+    : point.unavailableReason || 'Выберите другой пункт.';
+  const label = [point.name, point.address, point.hours, status, caption, available && 'Открыть каталог']
+    .filter(Boolean).join('. ');
+
+  return (
+    <MotionPressable
+      accessibilityRole="button"
+      accessibilityLabel={label}
+      accessibilityState={{ disabled: !available }}
+      disabled={!available}
+      onPress={onOpen}
+      depth={2}
+    >
+      <TeremCard style={styles.card}>
+        <View style={styles.heading}>
+          <LocationPin size={24} color={available ? uiColors.orange : theme.textSecondary} />
+          <TeremText variant="cardTitle" style={styles.title}>{point.name}</TeremText>
+        </View>
+        <View style={styles.details}>
+          <TeremText style={styles.address}>{point.address}</TeremText>
+          <TeremText style={[styles.hours, { color: theme.textSecondary }]}>{point.hours}</TeremText>
+        </View>
+        <View style={[styles.footer, { borderTopColor: theme.border }]}>
+          <View style={styles.summary}>
+            <TeremText variant="label" style={styles.status}>
+              {status}
+            </TeremText>
+            {available ? (
+              <View style={styles.link}>
+                <TeremText variant="label" style={{ color: theme.accentText }}>Каталог</TeremText>
+                <DirectionIcon direction="open" size={18} color={uiColors.orange} />
+              </View>
+            ) : null}
+          </View>
+          {available && totalCount > 0 ? <InventoryMeter {...point.inventory} /> : null}
+          {caption ? (
+            <TeremText variant="caption" style={[styles.caption, { color: theme.textSecondary }]}>
+              {caption}
+            </TeremText>
+          ) : null}
+        </View>
+      </TeremCard>
+    </MotionPressable>
+  );
+}
+
 const styles = StyleSheet.create({
- shadow: { marginRight: 4, marginBottom: 4 },
- card: { borderWidth: 1, padding: 12, gap: 10, transform: [{ translateX: -3 }, { translateY: -3 }] },
- heading: { flexDirection: 'row', gap: 10, alignItems: 'center' }, marker: { fontSize: 38, lineHeight: 42 },
- details: { flex: 1, minWidth: 0 }, status: { flexDirection: 'row', gap: 8, alignItems: 'center' },
- dot: { width: 10, height: 10, borderRadius: 5 }, buttonLabel: { fontSize: 14 },
+  card: { padding: uiSpacing.lg, gap: uiSpacing.md },
+  heading: { flexDirection: 'row', alignItems: 'flex-start', gap: uiSpacing.sm },
+  title: { flex: 1, fontSize: 17, lineHeight: 24, textTransform: 'uppercase' },
+  details: { gap: uiSpacing.xs },
+  address: { fontSize: 16, lineHeight: 21, fontWeight: '600' },
+  hours: { fontSize: 14, lineHeight: 20 },
+  footer: { paddingTop: uiSpacing.md, borderTopWidth: 1, gap: uiSpacing.sm },
+  summary: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: uiSpacing.sm },
+  status: { fontVariant: ['tabular-nums'] },
+  link: { marginLeft: 'auto', flexDirection: 'row', gap: uiSpacing.xs, alignItems: 'center' },
+  meter: { flexDirection: 'row', height: 5, gap: uiSpacing.xs, borderRadius: 2, overflow: 'hidden' },
+  segment: { flex: 1, borderRadius: 2 },
+  caption: { fontSize: 13, lineHeight: 18 },
 });

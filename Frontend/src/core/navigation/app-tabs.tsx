@@ -1,13 +1,16 @@
+import { usePathname } from 'expo-router';
 import { TabList, TabSlot, TabTrigger, Tabs, type TabTriggerSlotProps } from 'expo-router/ui';
-import type { ComponentProps } from 'react';
+import { useLayoutEffect, useRef, type ComponentProps } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
+import Animated, { useAnimatedStyle, useReducedMotion, useSharedValue, withTiming } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-
-import { TabIcon, type TabIconName } from '@/core/navigation/tab-icon';
 import { ScreenFrame } from '@/shared/layout/screen-frame';
 import { screenLayout } from '@/shared/theme/screen-layout';
-import { Colors, MaxContentWidth } from '@/shared/theme/theme';
-import { useColorScheme } from '@/shared/hooks/use-color-scheme';
+import { uiMotion, uiSizes, uiSpacing, uiType } from '@/shared/theme/terem-tokens';
+import { MaxContentWidth } from '@/shared/theme/theme';
+import { useTheme } from '@/shared/theme/use-theme';
+import { MotionPressable } from '@/shared/ui/motion-pressable';
+import { TabIcon, type TabIconName } from './tab-icon';
 
 const tabs = [
   { name: 'points', href: '/points', label: 'Пункты', icon: 'points' },
@@ -18,45 +21,102 @@ const tabs = [
 
 export default function AppTabs() {
   const insets = useSafeAreaInsets();
-  const scheme = useColorScheme();
-  const colors = Colors[scheme === 'dark' ? 'dark' : 'light'];
+  const theme = useTheme();
 
-  return <Tabs style={styles.root}>
+  return (
     <ScreenFrame bodyStyle={styles.content}>
-      <TabSlot style={styles.slot} />
+      <Tabs style={styles.slot}>
+        <TabContent />
+        <TabList asChild>
+          <View accessibilityRole="tablist" style={StyleSheet.flatten([styles.bar, {
+            marginBottom: Math.max(insets.bottom, uiSpacing.md),
+            backgroundColor: theme.surface,
+            borderColor: theme.border,
+            boxShadow: `0 5px 16px ${theme.shadow}`,
+          }])}>
+            {tabs.map(tab => (
+              <TabTrigger key={tab.name} name={tab.name} href={tab.href} asChild>
+                <TabButton icon={tab.icon} label={tab.label} />
+              </TabTrigger>
+            ))}
+          </View>
+        </TabList>
+      </Tabs>
     </ScreenFrame>
-    <TabList asChild>
-      <View style={StyleSheet.flatten([styles.bar, { backgroundColor: colors.background, borderTopColor: colors.text, paddingBottom: Math.max(insets.bottom, 8) }])}>
-        {tabs.map((tab) => <TabTrigger key={tab.name} name={tab.name} href={tab.href} asChild>
-          <TabButton icon={tab.icon} color={colors.text}>{tab.label}</TabButton>
-        </TabTrigger>)}
-      </View>
-    </TabList>
-  </Tabs>;
+  );
+}
+
+// Animate the existing slot so lists keep their scroll positions and filters.
+function TabContent() {
+  const path = usePathname();
+  const previous = useRef(path);
+  const reduced = useReducedMotion();
+  const progress = useSharedValue(1);
+
+  useLayoutEffect(() => {
+    const from = tabs.findIndex(tab => tab.href === previous.current);
+    const to = tabs.findIndex(tab => tab.href === path);
+    previous.current = path;
+    if (reduced || from < 0 || to < 0 || from === to) return;
+    progress.set(0);
+    progress.set(withTiming(1, { duration: uiMotion.settle }));
+  }, [path, progress, reduced]);
+
+  const transition = useAnimatedStyle(() => ({
+    opacity: 0.6 + 0.4 * progress.get(),
+    transform: [{ translateY: 6 * (1 - progress.get()) }],
+  }));
+
+  return <Animated.View style={[styles.slot, transition]}>
+    <TabSlot style={styles.slot} />
+  </Animated.View>;
 }
 
 type TabButtonProps = Omit<TabTriggerSlotProps, 'ref'> &
-  Pick<ComponentProps<typeof Pressable>, 'ref'> & { icon: TabIconName; color: string };
+  Pick<ComponentProps<typeof Pressable>, 'ref'> & { icon: TabIconName; label: string };
 
-function TabButton({ children, icon, color, isFocused, ...props }: TabButtonProps) {
-  const tint = isFocused ? '#FF4D00' : color;
-  return <Pressable {...props} style={styles.button}>
-    <View style={isFocused && styles.raised}><TabIcon name={icon} color={tint} /></View>
-    <Text style={StyleSheet.flatten([styles.label, { color: tint }])}>{children}</Text>
-  </Pressable>;
+function TabButton({ icon, label, isFocused, ...props }: TabButtonProps) {
+  const theme = useTheme();
+  const active = useAnimatedStyle(() => ({
+    opacity: withTiming(isFocused ? 1 : 0, { duration: uiMotion.settle }),
+  }));
+  const reveal = useAnimatedStyle(() => ({
+    maxWidth: withTiming(isFocused ? 96 : 0, { duration: uiMotion.enter }),
+    opacity: withTiming(isFocused ? 1 : 0, { duration: uiMotion.settle }),
+  }));
+
+  return (
+    <MotionPressable {...props} style={styles.button} accessibilityRole="tab"
+      accessibilityLabel={label} aria-selected={isFocused} accessibilityState={{ selected: isFocused }}>
+      <Animated.View pointerEvents="none" style={[styles.highlight, { backgroundColor: theme.action }, active]} />
+      <View>
+        <TabIcon name={icon} color={isFocused ? theme.text : theme.textSecondary} />
+      </View>
+      <Animated.View style={[styles.caption, reveal]}>
+        <Text numberOfLines={1} adjustsFontSizeToFit maxFontSizeMultiplier={1.3}
+          style={[styles.label, { color: theme.text }]}>{label}</Text>
+      </Animated.View>
+    </MotionPressable>
+  );
 }
 
 const styles = StyleSheet.create({
-  root: { flex: 1 },
   content: {
-    flex: 1,
+    width: '100%', maxWidth: MaxContentWidth, alignSelf: 'center',
     paddingHorizontal: screenLayout.horizontal,
     paddingTop: screenLayout.top,
     paddingBottom: screenLayout.bottom,
   },
-  slot: { flex: 1 },
-  bar: { width: '100%', maxWidth: MaxContentWidth, alignSelf: 'center', borderTopWidth: 1, flexDirection: 'row' },
-  button: { flex: 1, minWidth: 0, minHeight: 64, alignItems: 'center', justifyContent: 'center', gap: 4 },
-  raised: { transform: [{ translateY: -4 }] },
-  label: { fontSize: 12, lineHeight: 16, fontWeight: '500' },
+  slot: { flex: 1, minHeight: 0 },
+  bar: {
+    width: '100%', maxWidth: 460, alignSelf: 'center', flexDirection: 'row',
+    marginTop: uiSpacing.sm, padding: 6, borderWidth: uiSizes.border, borderRadius: 32,
+  },
+  button: {
+    flexDirection: 'row', flexGrow: 1, flexShrink: 1, minWidth: uiSizes.touch, minHeight: uiSizes.touch,
+    alignItems: 'center', justifyContent: 'center',
+  },
+  highlight: { ...StyleSheet.absoluteFill, borderRadius: 24 },
+  caption: { overflow: 'hidden', flexShrink: 1 },
+  label: { ...uiType.label, paddingLeft: uiSpacing.sm },
 });

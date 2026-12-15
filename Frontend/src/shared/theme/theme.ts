@@ -1,26 +1,35 @@
-/**
- * Below are the colors that are used in the app. The colors are defined in the light and dark mode.
- * There are many other ways to style your app. For example, [Nativewind](https://www.nativewind.dev/), [Tamagui](https://tamagui.dev/), [unistyles](https://reactnativeunistyles.vercel.app), etc.
- */
-
 import '@/global.css';
-
 import { Platform } from 'react-native';
+import { uiColors } from './terem-tokens';
 
 export const Colors = {
   light: {
-    text: '#000000',
-    background: '#ffffff',
-    backgroundElement: '#F0F0F3',
-    backgroundSelected: '#E0E1E6',
-    textSecondary: '#60646C',
+    text: '#151515',
+    background: '#F7F7F5',
+    surface: '#FFFFFF',
+    backgroundElement: '#EDEDEB',
+    backgroundSelected: '#DFDFDC',
+    border: '#DDDDDA',
+    textSecondary: '#61615F',
+    action: uiColors.orange,
+    accentText: '#B93600',
+    positiveText: '#096B41',
+    errorText: '#B3261E',
+    shadow: 'rgba(25, 24, 21, 0.09)',
   },
   dark: {
-    text: '#ffffff',
-    background: '#000000',
-    backgroundElement: '#212225',
-    backgroundSelected: '#2E3135',
-    textSecondary: '#B0B4BA',
+    text: '#FAFAF8',
+    background: '#101112',
+    surface: '#1C1D1F',
+    backgroundElement: '#252628',
+    backgroundSelected: '#383A3C',
+    border: '#363739',
+    textSecondary: '#B5B6B8',
+    action: '#D03E00',
+    accentText: '#FF804B',
+    positiveText: '#6CE9A7',
+    errorText: '#FF938A',
+    shadow: 'rgba(0, 0, 0, 0.32)',
   },
 } as const;
 
