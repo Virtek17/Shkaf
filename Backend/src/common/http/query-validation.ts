@@ -14,5 +14,5 @@ export function readSearch(query: Record<string, unknown>): string {
   if ([...trimmed].length > 100 || trimmed.includes("\0")) {
     throw new CatalogRequestError("INVALID_QUERY", { q: "Допустимая строка поиска — до 100 символов." });
   }
-  return trimmed.toLocaleLowerCase("ru-RU").replaceAll("ё", "е");
+  return trimmed;
 }

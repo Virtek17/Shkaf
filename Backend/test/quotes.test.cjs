@@ -18,8 +18,13 @@ test('R04 quote input and test policies are explicit and bounded', async () => {
 
 test('R04 HTTP quotes: period prices, immutable snapshots, privacy, staleness and no reservation',
   { skip: !integrationUrl && 'Requires dedicated migrated PostgreSQL test database' }, async t => {
-    assert.match(new URL(integrationUrl).pathname, /^\/beri_c0[56]_test_[a-z0-9_]+$/);
-    process.env.DATABASE_URL = integrationUrl; process.env.AUTH_DEV_ENABLED = 'true'; process.env.AUTH_RATE_LIMIT_SECRET = 'r04-test-only-secret-not-used-in-production';
+    const url = new URL(integrationUrl);
+    assert.match(url.pathname, /^\/beri_c0[56]_test_[a-z0-9_]+$/);
+    // Exercise a non-UTC connection even when CI's PostgreSQL defaults to UTC.
+    const options = url.searchParams.get('options') ?? '';
+    url.searchParams.set('options', `${options} -c timezone=Asia/Yekaterinburg`.trim());
+    process.env.DATABASE_URL = url.href;
+    process.env.AUTH_DEV_ENABLED = 'true'; process.env.AUTH_RATE_LIMIT_SECRET = 'r04-test-only-secret-not-used-in-production';
     const { createApp } = await import('../dist/create-app.js');
     const { DatabaseService } = await import('../dist/database/database.service.js');
     const db = new DatabaseService(); const c = db.getClient();
@@ -57,6 +62,23 @@ test('R04 HTTP quotes: period prices, immutable snapshots, privacy, staleness an
       a = await (await request('/api/v1/auth/dev/register', 'POST', { login: 'r04_first', password }, null)).json();
       b = await (await request('/api/v1/auth/dev/register', 'POST', { login: 'r04_second', password }, null)).json();
       assert.ok(a.accessToken && b.accessToken);
+      await t.test('quote times match PostgreSQL epoch milliseconds across time zones', async () => {
+        // Numeric epoch values bypass the timestamp decoder used for the API response.
+        const [before] = await c.$queryRaw`SELECT floor(extract(epoch FROM clock_timestamp()) * 1000)::bigint AS ms`;
+        const value = await expect(await create(), 201);
+        const [stored] = await c.$queryRaw`
+          SELECT (extract(epoch FROM created_at) * 1000)::bigint AS created,
+                 (extract(epoch FROM expires_at) * 1000)::bigint AS expires,
+                 floor(extract(epoch FROM clock_timestamp()) * 1000)::bigint AS observed
+          FROM rental_quotes WHERE id = ${value.quoteId}::uuid`;
+        const serverTime = Date.parse(value.serverTime);
+        assert.ok(before.ms <= stored.created && stored.created <= stored.observed);
+        assert.ok(stored.created <= serverTime && serverTime <= stored.observed, 'serverTime outside request window');
+        assert.equal(stored.expires - stored.created, 120000n);
+        assert.equal(Date.parse(value.expiresAt), Number(stored.expires));
+        const reread = await expect(await read(value), 200);
+        assert.equal(reread.expiresAt, value.expiresAt);
+      });
       await t.test('prices use the entire selected period; quotes never reserve an item', async () => {
         quote = await expect(await create(), 201);
         assert.equal(quote.amountMinor, hour.amountMinor); assert.equal(quote.durationMinutes, 60); assert.equal(quote.currency, 'RUB');

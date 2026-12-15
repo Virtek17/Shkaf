@@ -1,6 +1,12 @@
 export type TestOutcome = 'success' | 'rejected' | 'unknown';
 export interface PaymentMessage { attemptId: string; eventId: string; outcome: TestOutcome; amountMinor: number; currency: string; }
-export interface TestAdapter { execute(input: { attemptId: string; scenario: TestOutcome; amountMinor: number; currency: string }): Promise<PaymentMessage>; }
+export interface PaymentDelivery {
+  attemptId: string;
+  scenario: TestOutcome;
+  amountMinor: number;
+  currency: string;
+}
+export interface TestAdapter { execute(input: PaymentDelivery): Promise<PaymentMessage>; }
 export interface TestPaymentConfig { enabled: boolean; scenario: TestOutcome; }
 
 export function classifyTestPayment(

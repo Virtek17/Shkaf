@@ -61,6 +61,12 @@ test('R05 atomic reservation, concurrent competition, replay, ownership and roll
       await result(await book({ ...q, quoteId: randomUUID() }, randomUUID(), b.accessToken), 404, 'QUOTE_NOT_FOUND');
       const mismatchKey = randomUUID();
       const mismatch = await result(await send('/api/v1/rentals', 'POST', { ...body(q), acceptedTermsVersion: 'other-v1' }, a.accessToken, mismatchKey), 409, 'TERMS_MISMATCH');
+      assert.deepEqual(Object.keys(mismatch).sort(), ['code', 'message', 'requestId']);
+      assert.equal(mismatch.message, 'Подтвердите версию условий предложения.');
+      const saved = await c.rentalRequest.findFirstOrThrow({ where: { userId: a.user.userId, idempotencyKey: mismatchKey } });
+      assert.equal(saved.outcome, 'rejected');
+      assert.equal(saved.httpStatus, 409);
+      assert.deepEqual(saved.responseBody, mismatch);
       assert.deepEqual(await result(await send('/api/v1/rentals', 'POST', { ...body(q), acceptedTermsVersion: 'other-v1' }, a.accessToken, mismatchKey), 409), mismatch);
       await result(await book(q, mismatchKey), 409, 'IDEMPOTENCY_CONFLICT');
     });
@@ -77,7 +83,24 @@ test('R05 atomic reservation, concurrent competition, replay, ownership and roll
       assert.equal(+rental.reservationExpiresAt - +rental.reservedAt, 300000);
       assert.equal(+rental.termsAcceptedAt, +rental.reservedAt); assert.deepEqual(rental.snapshot, rental.quote.snapshot);
       assert.equal(rental.claims.length, 1); assert.equal(rental.events.length, 1); assert.equal(rental.jobs.length, 1); assert.equal(rental.requests.length, 1);
+      assert.deepEqual(success, {
+        rentalId: rental.id, status: 'reserved', inventoryItemId: rental.inventoryItemId,
+        pickupPointId: rental.pickupPointId, periodCode: 'hour', durationMinutes: 60,
+        amountMinor: rental.quote.amountMinor, currency: 'RUB', termsVersion: rental.quote.termsVersion,
+        reservedAt: rental.reservedAt.toISOString(), reservationExpiresAt: rental.reservationExpiresAt.toISOString(),
+        pickupExpiresAt: null, startedAt: null, dueAt: null, serverTime: rental.reservedAt.toISOString(),
+      });
+      assert.equal(rental.requests[0].httpStatus, 201);
+      assert.deepEqual(rental.requests[0].responseBody, success);
       assert.equal(rental.jobs[0].status, 'pending'); assert.equal(+rental.jobs[0].runAt, +rental.reservationExpiresAt);
+      const [deadline] = await c.$queryRaw`
+        SELECT (extract(epoch FROM run_at) * 1000)::bigint AS ms,
+               floor(extract(epoch FROM clock_timestamp()) * 1000)::bigint AS observed
+        FROM rental_jobs WHERE id = ${rental.jobs[0].id}::uuid`;
+      assert.equal(Date.parse(success.reservationExpiresAt), Number(deadline.ms));
+      assert.equal(Date.parse(success.reservedAt), Number(deadline.ms) - 300000);
+      const serverTime = Date.parse(success.serverTime);
+      assert.ok(Date.parse(success.reservedAt) <= serverTime && serverTime <= deadline.observed);
       assert.equal(rental.events[0].actorUserId, rental.userId); assert.equal(rental.claims[0].releasedAt, null);
       const detail = await result(await send('/api/v1/products/' + items[0].id), 200);
       assert.deepEqual(detail.availability, { status: 'unavailable', reason: 'RESERVED' });
@@ -107,10 +130,14 @@ test('R05 atomic reservation, concurrent competition, replay, ownership and roll
       await result(await book(q), 409, 'QUOTE_STALE');
       const current = await quote(items[2]);
       const { PrismaBookingStore } = await import('../dist/modules/rentals/infrastructure/prisma-booking-store.js');
+      const { BookingService } = await import('../dist/modules/rentals/application/booking-service.js');
+      const { bookingPresenter } = await import('../dist/modules/rentals/controllers/booking-presenter.js');
       const { AuthService } = await import('../dist/modules/identity/index.js');
       const { testRentalTerms } = await import('../dist/modules/policies/index.js');
       const store = new PrismaBookingStore(db, app.get(AuthService), { ...testRentalTerms, version: 'pilot-test-v2' });
-      const stale = await store.create(a.accessToken, randomUUID(), body(current)); assert.equal(stale.body.code, 'QUOTE_STALE');
+      const bookings = new BookingService(store, bookingPresenter);
+      const stale = await bookings.create(a.accessToken, randomUUID(), body(current));
+      assert.equal(stale.body.code, 'QUOTE_STALE');
       const original = await c.rentalQuote.findUniqueOrThrow({ where: { id: current.quoteId } });
       const createdAt = new Date(+await databaseNow() - 180000);
       const expired = await c.rentalQuote.create({ data: { ...original, id: randomUUID(), createdAt, expiresAt: new Date(+createdAt + 120000) } });

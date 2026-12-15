@@ -1,5 +1,6 @@
 import { Injectable } from "@nestjs/common";
 import { DatabaseService } from "../../database/database.service.js";
+import { containsSearchText } from "../../database/text-search.js";
 import { Prisma } from "../../generated/prisma/client.js";
 
 const categories = ["technology", "leisure"] as const;
@@ -21,10 +22,13 @@ export class PickupPointsQuery {
   constructor(private readonly database: DatabaseService) {}
 
   async read({ id, search = "" }: { id?: string; search?: string } = {}) {
-    const pointFilter = id
-      ? Prisma.sql`WHERE p.id = ${id}::uuid`
-      : Prisma.sql`WHERE strpos(replace(lower(p.name), 'ё', 'е'), ${search}) > 0
-                    OR strpos(replace(lower(p.address), 'ё', 'е'), ${search}) > 0`;
+    let pointFilter = Prisma.empty;
+    if (id) {
+      pointFilter = Prisma.sql`WHERE p.id = ${id}::uuid`;
+    } else if (search) {
+      pointFilter = Prisma.sql`WHERE ${containsSearchText(Prisma.sql`p.name`, search)}
+                               OR ${containsSearchText(Prisma.sql`p.address`, search)}`;
+    }
 
     // A single snapshot supplies both counts. Only published items assigned to a cell are visible.
     const rows = await this.database.getClient().$queryRaw<PickupPointRow[]>`

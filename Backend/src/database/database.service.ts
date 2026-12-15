@@ -14,7 +14,15 @@ export class DatabaseService implements OnModuleDestroy {
     const connectionString = process.env.DATABASE_URL;
     if (!connectionString) throw new DatabaseUnavailableError();
 
-    const adapter = new PrismaPg({ connectionString, connectionTimeoutMillis: 3000 });
+    const adapter = new PrismaPg({
+      connectionString,
+      connectionTimeoutMillis: 3000,
+      // PrismaPg reads the wall time of timestamptz as UTC. Set each session
+      // before the pool lends it to a query, including newly opened connections.
+      async onConnect(client) {
+        await client.query("SET TIME ZONE 'UTC'");
+      },
+    });
     this.client = new PrismaClient({ adapter });
     return this.client;
   }

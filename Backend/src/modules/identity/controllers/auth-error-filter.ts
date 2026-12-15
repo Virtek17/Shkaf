@@ -5,6 +5,7 @@ import { AuthError } from '../domain/auth.js';
 import { isDatabaseUnavailable } from '../../../common/http/catalog-errors.js';
 import { InvalidInputError } from '../../../common/errors/invalid-input.js';
 import { OperationError } from '../../../common/errors/operation-error.js';
+import { operationErrors } from '../../../common/http/operation-errors.js';
 const messages = {
   INVALID_REQUEST: 'Проверьте данные запроса.', INVALID_CREDENTIALS: 'Неверный логин или пароль.', AUTH_REQUIRED: 'Войдите в аккаунт.',
   LOGIN_UNAVAILABLE: 'Логин недоступен.', SESSION_LIMIT_REACHED: 'Достигнут лимит сессий.', RATE_LIMITED: 'Слишком много запросов. Повторите позже.', DEV_AUTH_DISABLED: 'Вход по паролю отключён.',
@@ -24,9 +25,7 @@ export class AuthErrorFilter extends BaseExceptionFilter {
     let code: string; let status: number; let message: string;
     if (error instanceof OperationError) {
       code = error.code;
-      status = ['PRODUCT_NOT_FOUND', 'QUOTE_NOT_FOUND', 'RENTAL_NOT_FOUND','PAYMENT_NOT_FOUND','TEST_PAYMENTS_DISABLED'].includes(code) ? 404 : ['QUOTE_EXPIRED','RESERVATION_EXPIRED'].includes(code) ? 410 : code === 'SERVICE_UNAVAILABLE' ? 503 : 409;
-      const descriptions: Record<string, string> = { TEST_PAYMENTS_DISABLED:'Тестовая оплата отключена.', PAYMENT_NOT_FOUND:'Попытка не найдена.', PAYMENT_PENDING:'Предыдущая попытка ещё не завершена или требует проверки.', RESERVATION_EXPIRED:'Срок брони истёк.', INVALID_RENTAL_STATE:'Оплата в этом состоянии недоступна.', RENTAL_NOT_FOUND: 'Аренда не найдена.', IDEMPOTENCY_CONFLICT: 'Ключ уже использован с другими данными.', TERMS_MISMATCH: 'Подтвердите версию условий предложения.', PRODUCT_NOT_FOUND: 'Вещь не найдена.', QUOTE_NOT_FOUND: 'Предложение не найдено.', ITEM_UNAVAILABLE: 'Вещь сейчас недоступна.', TARIFF_UNAVAILABLE: 'Тариф этого периода недоступен.', QUOTE_EXPIRED: 'Предложение истекло. Запросите новое.', QUOTE_STALE: 'Условия изменились. Запросите новое предложение.', QUOTE_CONSUMED: 'По предложению уже создана аренда.', SERVICE_UNAVAILABLE: 'Оформление временно недоступно.' };
-      message = descriptions[code];
+      ({ status, message } = operationErrors[error.code]);
     } else if (error instanceof AuthError) {
       code = error.code; message = messages[error.code];
       status = code === 'INVALID_REQUEST' ? 400 : code === 'RATE_LIMITED' ? 429 : code === 'DEV_AUTH_DISABLED' ? 404 : ['LOGIN_UNAVAILABLE', 'SESSION_LIMIT_REACHED'].includes(code) ? 409 : 401;

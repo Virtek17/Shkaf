@@ -1,4 +1,33 @@
 import { InvalidInputError } from '../../../common/errors/invalid-input.js';
+import { OperationError } from '../../../common/errors/operation-error.js';
+
+export interface QuoteVersion {
+  expiresAt: Date;
+  termsVersion: string;
+  termsHash: string;
+  tariffId: string;
+  tariffRevision: number;
+  catalogFingerprint: string;
+}
+
+export interface QuoteSourceVersion {
+  tariff: { id: string; revision: number };
+  terms: { version: string; hash: string };
+  hash: string;
+}
+
+export function checkQuoteDeadline(quote: QuoteVersion, now: Date) {
+  if (now >= quote.expiresAt) throw new OperationError('QUOTE_EXPIRED');
+}
+
+export function checkQuoteSource(quote: QuoteVersion, source: QuoteSourceVersion) {
+  if (source.tariff.id !== quote.tariffId || source.tariff.revision !== quote.tariffRevision ||
+      source.hash !== quote.catalogFingerprint || source.terms.version !== quote.termsVersion ||
+      source.terms.hash !== quote.termsHash) {
+    throw new OperationError('QUOTE_STALE');
+  }
+}
+
 export const periodMinutes = { hour: 60, 'three-hours': 180, day: 1440 } as const;
 export type PeriodCode = keyof typeof periodMinutes;
 export interface QuoteInput { inventoryItemId: string; periodCode: PeriodCode; }

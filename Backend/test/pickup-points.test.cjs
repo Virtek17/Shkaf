@@ -48,7 +48,7 @@ test('returns a safe 503 when the configured PostgreSQL socket is unreachable', 
 
 const integrationUrl = process.env.TEST_DATABASE_URL;
 test('reads seeded points, filters results and counts visible and available inventory',
-  { skip: !integrationUrl && 'Requires a dedicated C05 test database with the C04 seed' }, async () => {
+  { skip: !integrationUrl && 'Requires a dedicated C05 test database with the C04 seed' }, async t => {
     assert.match(new URL(integrationUrl).pathname, /^\/beri_c0[56]_test_[a-z0-9_]+$/);
     await serve(integrationUrl, async (get, app) => {
       const response = await get('');
@@ -62,13 +62,36 @@ test('reads seeded points, filters results and counts visible and available inve
       assert.deepEqual(empty.inventory, { totalCount: 0, availableCount: 0, categories: [] });
       assert.equal(empty.status, 'available');
       assert.deepEqual(await (await get('/' + first.id)).json(), first);
-      assert.deepEqual(await (await get('?q=' + encodeURIComponent('  ПРИМЁРНАЯ, 12  '))).json(), { items: [first] });
-      assert.deepEqual(await (await get('?q=' + encodeURIComponent('ХОЛЛ'))).json(), { items });
-      assert.deepEqual(await (await get('?q=%25')).json(), { items: [] });
+      async function search(q) {
+        const response = await get('?q=' + encodeURIComponent(q));
+        assert.equal(response.status, 200);
+        const body = await response.json();
+        assert.deepEqual(Object.keys(body), ['items']);
+        return body.items;
+      }
+      await t.test('Russian search matches names and addresses independently and keeps inventory intact', async () => {
+        assert.deepEqual(await search('  хОЛЛ дОмА № 12  '), [first]);
+        assert.deepEqual(await search('УЛ. ПРИМЕРНАЯ, 24'), [empty]);
+        assert.deepEqual(await search('  ПРИМЁРНАЯ, 12  '), [first]);
+        assert.deepEqual(await search('ХОЛЛ'), items);
+        assert.deepEqual(await search('  '), items);
+        assert.deepEqual(await search('%'), []);
+        assert.deepEqual(await search('_'), []);
+      });
       await expectError(await get('/' + randomUUID()), 404, 'PICKUP_POINT_NOT_FOUND');
 
       const { DatabaseService } = await import('../dist/database/database.service.js');
       const client = app.get(DatabaseService).getClient();
+      await t.test('stored Ё and ё match е in a name and a partial address', async () => {
+        const point = { name: 'Ёлки', address: 'ул. Берёзовая, 7' };
+        try {
+          await client.pickupPoint.update({ where: { id: empty.id }, data: point });
+          assert.deepEqual(await search('елки'), [{ ...empty, ...point }]);
+          assert.deepEqual(await search('БЕРЕЗ'), [{ ...empty, ...point }]);
+        } finally {
+          await client.pickupPoint.update({ where: { id: empty.id }, data: { name: empty.name, address: empty.address } });
+        }
+      });
       try {
         await client.$executeRaw`
           UPDATE public.inventory_items

@@ -46,7 +46,7 @@ test('catalog hides connection details on PostgreSQL failure', async () => {
 
 const integrationUrl = process.env.TEST_DATABASE_URL;
 test('catalog implements S03 over PostgreSQL: filters, physical items, gallery and availability',
-  { skip: !integrationUrl && 'Requires a disposable C05/C06 database with the C04 seed' }, async () => {
+  { skip: !integrationUrl && 'Requires a disposable C05/C06 database with the C04 seed' }, async t => {
     assert.match(new URL(integrationUrl).pathname, /^\/beri_c0[56]_test_[a-z0-9_]+$/);
     await serve(integrationUrl, async (get, app) => {
       async function list(query = '') {
@@ -62,14 +62,25 @@ test('catalog implements S03 over PostgreSQL: filters, physical items, gallery a
         return response.json();
       }
       const { DatabaseService } = await import('../dist/database/database.service.js');
-      const client = app.get(DatabaseService).getClient();
+      const database = app.get(DatabaseService);
+      const client = database.getClient();
       const baseline = await list();
       assert.equal(baseline.length, 8);
       assert.deepEqual(baseline.map(i => i.id), baseline.map(i => i.id).sort());
       const byCode = n => baseline.find(i => i.displayCode === 'DEMO-C04-' + n);
       const pointId = baseline[0].pickupPoint.id;
       const empty = await client.pickupPoint.findFirstOrThrow({ where: { id: { not: pointId } } });
+      // Resolve the product from the physical item in PostgreSQL, independently of
+      // both the API's productId and its JSON price projection.
+      const source = await client.$queryRaw`
+        SELECT i.id AS "itemId", t.period_code::text AS "periodCode",
+               t.duration_minutes AS "durationMinutes", t.amount_minor AS "amountMinor", t.currency
+        FROM inventory_items i JOIN tariffs t ON t.product_id = i.product_id
+        WHERE t.active ORDER BY t.duration_minutes, t.id`;
       for (const item of baseline) {
+        const expected = source.filter(row => row.itemId === item.id)
+          .map(({ periodCode, durationMinutes, amountMinor, currency }) => ({ periodCode, durationMinutes, amountMinor, currency }));
+        assert.deepEqual(item.startingPrice, expected[0], `list price for ${item.displayCode}`);
         for (const field of ['id', 'productId', 'displayCode', 'name', 'category']) assert.equal(typeof item[field], 'string');
         assert.ok(Number.isSafeInteger(item.startingPrice.amountMinor));
         assert.equal(item.startingPrice.currency, 'RUB');
@@ -78,6 +89,8 @@ test('catalog implements S03 over PostgreSQL: filters, physical items, gallery a
         assert.equal(item.photoUrl, null);
         assert.deepEqual(Object.keys(item.pickupPoint).sort(), ['address', 'id', 'name']);
         const full = await detail(item.id);
+        assert.deepEqual(full.startingPrice, expected[0], `detail price for ${item.displayCode}`);
+        assert.deepEqual(full.tariffs, expected, `all tariffs for ${item.displayCode}`);
         assert.deepEqual(Object.keys(full).sort(), [...Object.keys(item), 'photoUrls', 'description', 'condition', 'kit', 'tariffs'].sort());
         const { photoUrls, description, condition, kit, tariffs, ...summary } = full;
         assert.deepEqual(summary, item);
@@ -88,11 +101,67 @@ test('catalog implements S03 over PostgreSQL: filters, physical items, gallery a
         assert.deepEqual(kit, await client.kitItem.findMany({ where: { productId: item.productId }, orderBy: { position: 'asc' }, select: { id: true, name: true, quantity: true } }));
         assert.deepEqual(tariffs.map(t => t.periodCode), ['hour', 'three-hours', 'day']);
         assert.deepEqual(tariffs.map(t => t.durationMinutes), [60, 180, 1440]);
-        assert.deepEqual(item.startingPrice, tariffs[0]);
       }
+      await t.test('the backend withholds a list or detail with a one-kopeck projection error', async t => {
+        // Change only the SQL result in memory. The independent Prisma read still sees the real tariff.
+        const injected = [];
+        const altered = client.$extends({
+          query: {
+            async $queryRaw({ args, query }) {
+              const rows = await query(args);
+              const item = rows[0]?.item;
+              if (item?.startingPrice) {
+                const price = item.tariffs ? item.tariffs.at(-1) : item.startingPrice;
+                price.amountMinor += 1;
+                injected.push(price.periodCode);
+              }
+              return rows;
+            },
+          },
+        });
+        t.mock.method(database, 'getClient', () => altered);
+        await expectError(await get(''), 500, 'INTERNAL_ERROR');
+        await expectError(await get('/' + byCode('01').id), 500, 'INTERNAL_ERROR');
+        assert.deepEqual(injected, ['hour', 'day']);
+      });
+      await t.test('starting price follows the shortest active period, including a zero price', async () => {
+        const item = byCode('01');
+        const original = await client.tariff.findMany({ where: { productId: item.productId, active: true } });
+        const hour = original.find(tariff => tariff.periodCode === 'hour');
+        const three = original.find(tariff => tariff.periodCode === 'three_hours');
+        const hourly = { periodCode: 'hour', durationMinutes: 60, amountMinor: 2345, currency: 'RUB' };
+        const free = { periodCode: 'three-hours', durationMinutes: 180, amountMinor: 0, currency: 'RUB' };
+        async function check(startingPrice) {
+          const listed = (await list()).find(row => row.id === item.id);
+          const full = await detail(item.id);
+          assert.deepEqual(listed.startingPrice, startingPrice);
+          assert.deepEqual(full.startingPrice, startingPrice);
+          assert.deepEqual(full.tariffs.find(tariff => tariff.periodCode === 'three-hours'), free);
+        }
+        try {
+          await client.tariff.update({ where: { id: hour.id }, data: { amountMinor: hourly.amountMinor } });
+          await client.tariff.update({ where: { id: three.id }, data: { amountMinor: free.amountMinor } });
+          await check(hourly);
+          await client.tariff.update({ where: { id: hour.id }, data: { active: false } });
+          await check(free);
+        } finally {
+          for (const { id, amountMinor, active } of [hour, three]) {
+            await client.tariff.update({ where: { id }, data: { amountMinor, active } });
+          }
+        }
+      });
       assert.deepEqual(await list('?q=   '), baseline);
       assert.deepEqual(await list('?pickupPointId=' + pointId), baseline);
       assert.deepEqual(await list('?pickupPointId=' + empty.id), []);
+      await t.test('Russian search includes the first letter and preserves category and point filters', async () => {
+        for (const q of ['Шпатель', 'шпатель', '  ШПаТЕЛЬ  ', 'шПа', 'ПАТЕЛЬ']) {
+          assert.deepEqual(await list('?q=' + encodeURIComponent(q)), [byCode('01')], q);
+        }
+        const search = '?q=' + encodeURIComponent('ШВЁЙНАЯ'.normalize('NFD'));
+        assert.deepEqual(await list(search + '&category=technology&pickupPointId=' + pointId), [byCode('07')]);
+        assert.deepEqual(await list(search + '&category=leisure'), []);
+        assert.deepEqual(await list(search + '&pickupPointId=' + empty.id), []);
+      });
       assert.deepEqual(await list('?q=' + encodeURIComponent('  ШВЁЙНАЯ  ')), [byCode('07')]);
       assert.deepEqual(await list('?q=' + encodeURIComponent('насос') + '&category=technology&pickupPointId=' + pointId), [byCode('04')]);
       assert.deepEqual(await list('?q=' + encodeURIComponent('насос') + '&category=leisure'), []);
@@ -134,6 +203,7 @@ test('catalog implements S03 over PostgreSQL: filters, physical items, gallery a
         assert.deepEqual((await detail(cloneId)).availability, { status: 'available', reason: null });
         for (const n of ['02', '03', '04']) await expectError(await get('/' + byCode(n).id), 404, 'PRODUCT_NOT_FOUND');
         const noPrice = await detail(byCode('05').id);
+        assert.equal(altered.find(item => item.id === noPrice.id).startingPrice, null);
         assert.deepEqual(noPrice.availability, { status: 'unavailable', reason: 'NO_ACTIVE_TARIFF' });
         assert.equal(noPrice.startingPrice, null);
         assert.deepEqual(noPrice.tariffs, []);

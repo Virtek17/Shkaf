@@ -5,7 +5,7 @@ import type { Prisma, RentalQuote, TariffPeriod } from '../../../generated/prism
 import { OperationError } from '../../../common/errors/operation-error.js';
 import { AuthService, PrismaAuthTransaction } from '../../identity/index.js';
 import type { RentalTerms } from '../../policies/index.js';
-import { type PeriodCode, type QuoteInput, type QuoteStore } from '../domain/quote.js';
+import { checkQuoteDeadline, checkQuoteSource, type PeriodCode, type QuoteInput, type QuoteStore } from '../domain/quote.js';
 
 const databasePeriod = (value: PeriodCode): TariffPeriod => value === 'three-hours' ? 'three_hours' : value;
 const apiPeriod = (value: TariffPeriod): PeriodCode => value === 'three_hours' ? 'three-hours' : value;
@@ -46,17 +46,16 @@ export class PrismaQuoteStore implements QuoteStore {
     return this.database.getClient().$transaction(async tx => {
       const quote = await this.owned(tx, accessToken, id);
       if (await tx.rental.findUnique({ where: { quoteId: quote.id }, select: { id: true } })) throw new OperationError('QUOTE_CONSUMED');
-      if (await now(tx) >= quote.expiresAt) throw new OperationError('QUOTE_EXPIRED');
+      checkQuoteDeadline(quote, await now(tx));
       let source;
       try { source = await readQuoteSource(tx, { inventoryItemId: quote.inventoryItemId, periodCode: apiPeriod(quote.periodCode) }, this.currentTerms); }
       catch (error) {
         if (error instanceof OperationError && error.code === 'TARIFF_UNAVAILABLE') throw new OperationError('QUOTE_STALE');
         throw error;
       }
-      if (source.tariff.id !== quote.tariffId || source.tariff.revision !== quote.tariffRevision || source.hash !== quote.catalogFingerprint ||
-        source.terms.version !== quote.termsVersion || source.terms.hash !== quote.termsHash) throw new OperationError('QUOTE_STALE');
+      checkQuoteSource(quote, source);
       const serverTime = await now(tx);
-      if (serverTime >= quote.expiresAt) throw new OperationError('QUOTE_EXPIRED');
+      checkQuoteDeadline(quote, serverTime);
       return this.result(quote, serverTime);
     }, { timeout: 10000 });
   }
