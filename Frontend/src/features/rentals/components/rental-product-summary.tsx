@@ -12,7 +12,11 @@ export function RentalProductSummary({ product, description, status, framed = tr
     <View style={styles.info}>
       <TeremText variant="cardTitle" numberOfLines={2} style={styles.name}>{product.name.toLocaleUpperCase('ru-RU')}</TeremText>
       <TeremText variant="caption" style={styles.code}>{product.displayCode}</TeremText>
-      {status ? <View style={styles.badge}><TeremText variant="label" style={styles.badgeText}>{status}</TeremText></View> : null}
+      {status ? (
+        <View style={[styles.badge, { backgroundColor: theme.action }]}>
+          <TeremText variant="label" style={[styles.badgeText, { color: theme.onAction }]}>{status}</TeremText>
+        </View>
+      ) : null}
       <TeremText variant="caption" style={styles.details}>{description ?? `${product.pickupPoint.name} · ${product.pickupPoint.address}\n${formatRentalPrice(product.pricePerHour)} / час`}</TeremText>
     </View>
   </View>;
@@ -26,7 +30,7 @@ const styles = StyleSheet.create({
   name: { fontSize: 16, lineHeight: 21, transform: [{ skewX: '-9deg' }] },
   code: { fontFamily: 'monospace', fontSize: 10 },
   details: { fontSize: 12, lineHeight: 16 },
-  badge: { alignSelf: 'flex-start', backgroundColor: '#FF4D00', paddingHorizontal: 6, paddingVertical: 3 },
-  badgeText: { color: '#FFFFFF', fontSize: 10 },
+  badge: { alignSelf: 'flex-start', paddingHorizontal: 6, paddingVertical: 3 },
+  badgeText: { fontSize: 10 },
   unframed: { borderWidth: 0, marginRight: 0, marginBottom: 0 },
 });

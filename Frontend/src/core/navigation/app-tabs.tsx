@@ -6,10 +6,11 @@ import Animated, { useAnimatedStyle, useReducedMotion, useSharedValue, withTimin
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { ScreenFrame } from '@/shared/layout/screen-frame';
 import { screenLayout } from '@/shared/theme/screen-layout';
-import { uiColors, uiMotion, uiSizes, uiSpacing, uiType } from '@/shared/theme/terem-tokens';
+import { uiMotion, uiSizes, uiSpacing, uiType } from '@/shared/theme/terem-tokens';
 import { MaxContentWidth } from '@/shared/theme/theme';
 import { useTheme } from '@/shared/theme/use-theme';
 import { MotionPressable } from '@/shared/ui/motion-pressable';
+import { SelectionHighlight } from '@/shared/ui/selection-highlight';
 import { TabIcon, type TabIconName } from './tab-icon';
 
 const tabs = [
@@ -30,6 +31,7 @@ export default function AppTabs() {
         <TabList asChild>
           <View accessibilityRole="tablist" style={StyleSheet.flatten([styles.bar, {
             marginBottom: Math.max(insets.bottom, uiSpacing.md),
+            backgroundColor: theme.surface,
             borderColor: theme.outline,
           }])}>
             {tabs.map(tab => (
@@ -75,9 +77,7 @@ type TabButtonProps = Omit<TabTriggerSlotProps, 'ref'> &
 
 function TabButton({ icon, label, isFocused, ...props }: TabButtonProps) {
   const theme = useTheme();
-  const active = useAnimatedStyle(() => ({
-    opacity: withTiming(isFocused ? 1 : 0, { duration: uiMotion.settle }),
-  }));
+  const color = isFocused ? theme.onAction : theme.text;
   const reveal = useAnimatedStyle(() => ({
     maxWidth: withTiming(isFocused ? 96 : 0, { duration: uiMotion.enter }),
     opacity: withTiming(isFocused ? 1 : 0, { duration: uiMotion.settle }),
@@ -86,13 +86,13 @@ function TabButton({ icon, label, isFocused, ...props }: TabButtonProps) {
   return (
     <MotionPressable {...props} style={styles.button} accessibilityRole="tab"
       accessibilityLabel={label} aria-selected={isFocused} accessibilityState={{ selected: isFocused }}>
-      <Animated.View pointerEvents="none" style={[styles.highlight, { backgroundColor: theme.action }, active]} />
+      {isFocused ? <View pointerEvents="none" style={styles.highlight}><SelectionHighlight /></View> : null}
       <View>
-        <TabIcon name={icon} color={isFocused ? theme.text : uiColors.paper} />
+        <TabIcon name={icon} color={color} />
       </View>
       <Animated.View style={[styles.caption, reveal]}>
         <Text numberOfLines={1} adjustsFontSizeToFit maxFontSizeMultiplier={1.3}
-          style={[styles.label, { color: theme.text }]}>{label}</Text>
+          style={[styles.label, { color }]}>{label}</Text>
       </Animated.View>
     </MotionPressable>
   );
@@ -108,7 +108,7 @@ const styles = StyleSheet.create({
   slot: { flex: 1, minHeight: 0 },
   bar: {
     width: '100%', maxWidth: 460, alignSelf: 'center', flexDirection: 'row',
-    marginTop: uiSpacing.sm, padding: 5, borderWidth: uiSizes.border, backgroundColor: uiColors.ink,
+    marginTop: uiSpacing.sm, padding: 5, borderWidth: uiSizes.border,
   },
   button: {
     flexDirection: 'row', flexGrow: 1, flexShrink: 1, minWidth: uiSizes.touch, minHeight: uiSizes.touch,

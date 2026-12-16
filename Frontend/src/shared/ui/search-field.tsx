@@ -12,7 +12,18 @@ type SearchFieldProps = {
   placeholder: string;
   loading: boolean;
   onRefresh: () => void;
+  autoFocus?: boolean;
+  onSubmit?: () => void;
 };
+
+export function SearchIcon({ color }: { color: string }) {
+  return (
+    <Svg aria-hidden={true} width={21} height={21} viewBox="0 0 24 24" fill="none" stroke={color} strokeWidth={2}>
+      <Circle cx={10} cy={10} r={7} />
+      <Path d="m15 15 6 6" strokeLinecap="round" />
+    </Svg>
+  );
+}
 
 export function RefreshButton({ loading, onRefresh }: Pick<SearchFieldProps, 'loading' | 'onRefresh'>) {
   const theme = useTheme();
@@ -27,7 +38,7 @@ export function RefreshButton({ loading, onRefresh }: Pick<SearchFieldProps, 'lo
   </MotionPressable>;
 }
 
-export function SearchField({ value, onChangeText, placeholder, loading, onRefresh }: SearchFieldProps) {
+export function SearchField({ value, onChangeText, placeholder, loading, onRefresh, autoFocus, onSubmit }: SearchFieldProps) {
   const theme = useTheme();
   return <TeremInput
     value={value}
@@ -36,13 +47,9 @@ export function SearchField({ value, onChangeText, placeholder, loading, onRefre
     accessibilityRole="search"
     maxLength={100}
     returnKeyType="search"
-    onSubmitEditing={Keyboard.dismiss}
-    leading={<View style={styles.icon}>
-      <Svg aria-hidden={true} width={21} height={21} viewBox="0 0 24 24" fill="none" stroke={theme.textSecondary} strokeWidth={2}>
-        <Circle cx={10} cy={10} r={7} />
-        <Path d="m15 15 6 6" strokeLinecap="round" />
-      </Svg>
-    </View>}
+    autoFocus={autoFocus}
+    onSubmitEditing={() => { Keyboard.dismiss(); onSubmit?.(); }}
+    leading={<View style={styles.icon}><SearchIcon color={theme.textSecondary} /></View>}
     trailing={value ? <MotionPressable accessibilityRole="button" accessibilityLabel="Очистить поиск"
       style={styles.action} onPress={() => onChangeText('')}>
       <DirectionIcon direction="close" size={20} color={theme.text} />

@@ -52,8 +52,8 @@ export function ProductCard({ product, compact }: { product: CatalogItem; compac
               </TeremText>
             ) : null}
           </TeremText>
-          <View style={[styles.open, compact && styles.compactOpen]}>
-            <DirectionIcon direction="open" size={20} color={uiColors.ink} />
+          <View style={[styles.open, compact && styles.compactOpen, { backgroundColor: theme.action }]}>
+            <DirectionIcon direction="open" size={20} color={theme.onAction} />
           </View>
         </View>
       </TeremCard>
@@ -78,6 +78,6 @@ const styles = StyleSheet.create({
   },
   compactPrice: { fontSize: 16, paddingHorizontal: 6 },
   unit: { fontWeight: '500', color: '#D0D0D0' },
-  open: { width: 36, backgroundColor: uiColors.orange, justifyContent: 'center', alignItems: 'center' },
+  open: { width: 36, justifyContent: 'center', alignItems: 'center' },
   compactOpen: { width: 30 },
 });

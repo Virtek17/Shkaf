@@ -53,7 +53,7 @@ export function TeremButton({
   const borderColor = secondary && !disabled ? theme.outline : backgroundColor;
   const raised = !disabled && !compact && !iconOnly && !secondary;
   const labelColor = disabled ? theme.textSecondary
-    : accent || secondary ? theme.text : theme.background;
+    : accent ? theme.onAction : secondary ? theme.text : theme.background;
 
   return (
     <MotionPressable
@@ -81,7 +81,7 @@ export function TeremButton({
           numberOfLines={2}
           adjustsFontSizeToFit
           minimumFontScale={0.8}
-          style={[styles.label, { color: labelColor }, showArrow && styles.actionLabel, compact && styles.compactLabel, labelStyle]}
+          style={[styles.label, showArrow && styles.actionLabel, compact && styles.compactLabel, labelStyle, { color: labelColor }]}
         >
           {label.toLocaleUpperCase("ru-RU")}
         </Text>

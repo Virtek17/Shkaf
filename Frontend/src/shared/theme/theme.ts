@@ -2,6 +2,9 @@ import '@/global.css';
 import { Platform } from 'react-native';
 import { uiColors } from './terem-tokens';
 
+// White labels need a deeper orange than the decorative brand marks.
+const actionColors = { action: '#D03E00', onAction: uiColors.paper } as const;
+
 export const Colors = {
   light: {
     text: uiColors.ink,
@@ -12,7 +15,7 @@ export const Colors = {
     border: '#BDBDBD',
     outline: uiColors.ink,
     textSecondary: '#565656',
-    action: uiColors.orange,
+    ...actionColors,
     accentText: '#B93600',
     positiveText: '#096B41',
     errorText: '#B3261E',
@@ -27,7 +30,7 @@ export const Colors = {
     border: '#494949',
     outline: '#868686',
     textSecondary: '#C4C4C4',
-    action: '#D03E00',
+    ...actionColors,
     accentText: '#FF804B',
     positiveText: '#6CE9A7',
     errorText: '#FF938A',
