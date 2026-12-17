@@ -43,6 +43,20 @@ test('R09.4 HTTP isolation and durable simulation lifecycle', {skip:!url&&'Requi
  const start=(id,key=randomUUID(),token=a.accessToken,body={})=>fetch(base+`/api/v1/rentals/${id}/test-payment-attempts`,{method:'POST',headers:{Authorization:`Bearer ${token}`,'Idempotency-Key':key,'Content-Type':'application/json'},body:JSON.stringify(body)});
  const read=(id,token=a.accessToken)=>fetch(base+'/api/v1/test-payment-attempts/'+id,{headers:{Authorization:`Bearer ${token}`}});
  async function expect(r,status,code){const body=await r.json();assert.equal(r.status,status,JSON.stringify(body));assert.equal(r.headers.get('cache-control'),'no-store');if(code)assert.equal(body.code,code);return body;}
+ async function expectAttempt(response, httpStatus, attemptId, expectedState) {
+   const body = await expect(response, httpStatus);
+   const stored = await c.paymentAttempt.findUniqueOrThrow({ where: { id: attemptId ?? body.attemptId } });
+   assert.deepEqual(body, {
+     attemptId: stored.id, rentalId: stored.rentalId, amountMinor: stored.amountMinor,
+     currency: 'RUB', createdAt: stored.createdAt.toISOString(),
+     acceptedAt: stored.acceptedAt?.toISOString() ?? null, testMode: true,
+     status: stored.status, applicationState: stored.applicationState, needsReview: stored.needsReview,
+   });
+   assert.deepEqual({
+     status: body.status, applicationState: body.applicationState, needsReview: body.needsReview,
+   }, expectedState);
+   return body;
+ }
  const msg=(attempt,outcome,eventId=randomUUID())=>({attemptId:attempt.attemptId,outcome,eventId,amountMinor:attempt.amountMinor,currency:attempt.currency});
  async function waitPast(date){for(let i=0;i<200;i++){if(await clock()>=date)return;await new Promise(r=>setTimeout(r,20));}assert.fail('deadline');}
  const scenario=(name,work)=>t.test(name,async()=>{await c.$executeRawUnsafe('TRUNCATE payment_results,payment_dispatch_jobs,payment_attempts,rental_events,rental_jobs,rental_requests,inventory_claims,rentals,rental_quotes CASCADE');await work();});
@@ -61,6 +75,30 @@ test('R09.4 HTTP isolation and durable simulation lifecycle', {skip:!url&&'Requi
    const restarted=await createApp();restarted.useLogger(false);try{const replay=await restarted.get(PrismaTestPayments).start(a.accessToken,f.rental.id,key);assert.equal(replay.attemptId,one.attemptId);}finally{await restarted.close();}
    await c.user.update({where:{id:a.user.userId},data:{status:'blocked',blockedAt:await clock()}});await expect(await read(one.attemptId),401,'AUTH_REQUIRED');await c.user.update({where:{id:a.user.userId},data:{status:'active',blockedAt:null}});
   });
+  await scenario('FIX-06 HTTP start, read and idempotent retry expose the same typed attempt contract', async () => {
+    const f = await fixture();
+    const key = randomUUID();
+    const pending = { status: 'pending', applicationState: 'none', needsReview: false };
+    const p = await expectAttempt(await start(f.rental.id, key), 201, undefined, pending);
+    assert.equal(p.rentalId, f.rental.id);
+    assert.equal(p.amountMinor, f.rental.amountMinor);
+    assert.equal(p.acceptedAt, null);
+    assert.deepEqual(await expectAttempt(await read(p.attemptId), 200, p.attemptId, pending), p);
+    assert.deepEqual(await expectAttempt(await start(f.rental.id, key), 201, p.attemptId, pending), p);
+
+    await runner.tick(randomUUID());
+    const unresolved = { status: 'unresolved', applicationState: 'none', needsReview: false };
+    const unknown = await expectAttempt(await read(p.attemptId), 200, p.attemptId, unresolved);
+    assert.equal(unknown.acceptedAt, null);
+    assert.deepEqual(await expectAttempt(await start(f.rental.id, key), 201, p.attemptId, unresolved), unknown);
+
+    const result = await results.accept(msg(p, 'success'));
+    const succeeded = { status: 'succeeded', applicationState: 'applied', needsReview: false };
+    const applied = await expectAttempt(await read(p.attemptId), 200, p.attemptId, succeeded);
+    assert.equal(applied.acceptedAt, result.acceptedAt.toISOString());
+    assert.deepEqual(await expectAttempt(await start(f.rental.id, key), 201, p.attemptId, succeeded), applied);
+    assert.equal(await c.paymentAttempt.count(), 1);
+  });
   await scenario('unknown dispatch survives restart and resolves once with ten minutes to pickup',async()=>{
    const f=await fixture();const p=await expect(await start(f.rental.id),201);await runner.tick(randomUUID());
    assert.equal((await jobFor(p.attemptId)).status, 'succeeded');
@@ -70,11 +108,13 @@ test('R09.4 HTTP isolation and durable simulation lifecycle', {skip:!url&&'Requi
   });
   await scenario('rejection permits another attempt without extending the reservation',async()=>{
    const f=await fixture();const p=await expect(await start(f.rental.id),201);await results.accept(msg(p,'rejected'));const r=await graph(f.rental.id);assert.equal(r.paymentState,'rejected');assert.equal(+r.reservationExpiresAt,+f.rental.reservationExpiresAt);
+   await expectAttempt(await read(p.attemptId), 200, p.attemptId, { status: 'rejected', applicationState: 'applied', needsReview: false });
    const next=await expect(await start(f.rental.id),201);assert.notEqual(next.attemptId,p.attemptId);await results.accept(msg(next,'success'));assert.equal((await graph(f.rental.id)).status,'waiting_pickup');
   });
   await scenario('late success enters review without releasing claim or granting pickup',async()=>{
    const f=await fixture({at:new Date(+await clock()-298500)});const p=await expect(await start(f.rental.id),201);await waitPast(f.rental.reservationExpiresAt);
    const result=await results.accept(msg(p,'success'));assert.equal(result.applicationState,'late');assert.equal(result.needsReview,true);const r=await graph(f.rental.id);assert.equal(r.status,'review');assert.equal(r.pickupExpiresAt,null);assert.equal(r.claims[0].releasedAt,null);
+   await expectAttempt(await read(p.attemptId), 200, p.attemptId, { status: 'succeeded', applicationState: 'late', needsReview: true });
   });
   await scenario('closed rejected rental and new owner remain unchanged after contradictory success',async()=>{
    const f=await fixture({at:new Date(+await clock()-298500)});const p=await expect(await start(f.rental.id),201);await results.accept(msg(p,'rejected'));await waitPast(f.rental.reservationExpiresAt);await reconcileExpiredItem(db,f.item.id);
@@ -83,7 +123,8 @@ test('R09.4 HTTP isolation and durable simulation lifecycle', {skip:!url&&'Requi
   });
   await scenario('conflicting event payload is preserved and cannot silently turn unknown into success',async()=>{
    const f=await fixture();const p=await expect(await start(f.rental.id),201);const unknown=msg(p,'unknown');await results.accept(unknown);await results.accept({...unknown,outcome:'success'});await results.accept({...unknown,outcome:'success'});
-   assert.equal(await c.paymentResult.count(),2);assert.equal((await graph(f.rental.id)).status,'review');const r=await expect(await read(p.attemptId),200);assert.equal(r.status,'unresolved');assert.equal(r.needsReview,true);
+   assert.equal(await c.paymentResult.count(),2);assert.equal((await graph(f.rental.id)).status,'review');
+   await expectAttempt(await read(p.attemptId), 200, p.attemptId, { status: 'unresolved', applicationState: 'none', needsReview: true });
   });
   await scenario('FIX-05 PostgreSQL reclaims the same delivery and drains it on stop', async () => {
     const f = await fixture();

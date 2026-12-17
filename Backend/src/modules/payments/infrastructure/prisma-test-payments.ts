@@ -3,6 +3,7 @@ import { OperationError } from '../../../common/errors/operation-error.js';
 import type { DatabaseService } from '../../../database/database.service.js';
 import { type AuthService, PrismaAuthTransaction } from '../../identity/index.js';
 import { expiryClock, lockExpiryRental, paymentStarted, settlePaymentDeadline } from '../../rentals/index.js';
+import type { PaymentAttemptResult } from '../application/payment-attempt-result.js';
 import type { PaymentStore } from '../application/payment-service.js';
 import type { TestPaymentConfig } from '../domain/test-payment.js';
 import { paymentAttemptDto } from './payment-attempt-dto.js';
@@ -18,7 +19,7 @@ export class PrismaTestPayments implements PaymentStore {
     if (!this.config.enabled) throw new OperationError('TEST_PAYMENTS_DISABLED');
   }
 
-  async start(token: string, rentalId: string, key: string) {
+  async start(token: string, rentalId: string, key: string): Promise<PaymentAttemptResult> {
     this.gate();
     const caller = await this.auth.current(token);
     await this.auth.limit('test-payment-start', caller.userId, 30, 60_000);
@@ -64,7 +65,7 @@ export class PrismaTestPayments implements PaymentStore {
     return result;
   }
 
-  async read(token: string, id: string) {
+  async read(token: string, id: string): Promise<PaymentAttemptResult> {
     this.gate();
     return this.database.getClient().$transaction(async tx => {
       const owner = await this.auth.authorize(new PrismaAuthTransaction(tx), token);

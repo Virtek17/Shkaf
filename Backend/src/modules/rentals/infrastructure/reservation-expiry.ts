@@ -1,6 +1,6 @@
-import type { Prisma, RentalJob } from '../../../generated/prisma/client.js';
+import { Prisma, type Rental, type RentalJob } from '../../../generated/prisma/client.js';
 import { DatabaseService } from '../../../database/database.service.js';
-import { readQuoteItem, lockInventoryClaim, releaseInventoryClaim } from '../../inventory/index.js';
+import { readQuoteItem, lockInventoryClaim, releaseExpiredClaims } from '../../inventory/index.js';
 import { expiryDecision } from '../domain/reservation-expiry.js';
 export async function expiryClock(tx: Prisma.TransactionClient): Promise<Date> {
   const [row] = await tx.$queryRaw<{ now: Date }[]>`SELECT date_trunc('milliseconds',clock_timestamp()) AS now`;
@@ -16,22 +16,58 @@ export async function lockExpiryRental(tx: Prisma.TransactionClient, rentalId: s
   if (!rental.closedAt && (!item || item.item.assignedCellId !== rental.cellId || item.location?.locker.pickupPointId !== rental.pickupPointId || !claim || claim.releasedAt)) throw new Error('CLAIM_INTEGRITY');
   return rental;
 }
-export async function finishExpiryJob(tx: Prisma.TransactionClient, job: RentalJob, status: 'succeeded' | 'obsolete', now: Date) {
-  if (['succeeded', 'obsolete', 'failed'].includes(job.status)) return;
-  await tx.rentalJob.update({ where: { id: job.id }, data: { status, finishedAt: now, leaseOwner: null, lockedUntil: null, lastErrorCode: null, updatedAt: now } });
+type LockedJob = Pick<RentalJob, 'id' | 'status'>;
+export async function finishExpiryJobs(tx: Prisma.TransactionClient, jobs: LockedJob[], status: 'succeeded' | 'obsolete', now: Date) {
+  const ids = jobs.filter(j => j.status === 'pending' || j.status === 'running').map(j => j.id);
+  if (!ids.length) return;
+  const result = await tx.rentalJob.updateMany({
+    where: { id: { in: ids }, status: { in: ['pending', 'running'] } },
+    data: { status, finishedAt: now, leaseOwner: null, lockedUntil: null, lastErrorCode: null, updatedAt: now },
+  });
+  if (result.count !== ids.length) throw new Error('DEADLINE_INTEGRITY');
 }
-export async function applyReservationExpiry(tx: Prisma.TransactionClient, rental: Awaited<ReturnType<typeof lockExpiryRental>>, now: Date, actorKind: 'system' | 'worker') {
+export function finishExpiryJob(tx: Prisma.TransactionClient, job: LockedJob, status: 'succeeded' | 'obsolete', now: Date) {
+  return finishExpiryJobs(tx, [job], status, now);
+}
+
+export type LockedRental = Pick<Rental, 'id' | 'status' | 'version' | 'paymentState' | 'reservationExpiresAt' | 'pickupExpiresAt'>;
+export function expiryEvent(rental: LockedRental, now: Date, actorKind: 'system' | 'worker') {
   const decision = expiryDecision(rental, now);
   if (!decision) return null;
-  const deadline = rental.status === 'waiting_pickup' ? rental.pickupExpiresAt! : rental.reservationExpiresAt;
+  const deadline = rental.status === 'waiting_pickup' ? rental.pickupExpiresAt : rental.reservationExpiresAt;
+  if (!deadline) throw new Error('DEADLINE_INTEGRITY');
   const reason = decision === 'expired' ? 'RESERVATION_EXPIRED' : rental.status === 'waiting_pickup' ? 'PICKUP_EXPIRED' : 'PAYMENT_UNRESOLVED';
-  await tx.rental.update({ where: { id: rental.id }, data: { status: decision, version: rental.version + 1, updatedAt: now,
-    ...(decision === 'expired' ? { closedAt: deadline } : { reviewFromStatus: rental.status, reviewReason: reason }) } });
-  if (decision === 'expired') await releaseInventoryClaim(tx, rental.id, deadline);
-  await tx.rentalEvent.create({ data: { rentalId: rental.id, sequence: rental.version + 1,
+  return { rentalId: rental.id, sequence: rental.version + 1,
     type: decision === 'expired' ? 'reservation_expired' : 'review_requested', fromStatus: rental.status, toStatus: decision,
-    actorKind, occurredAt: now, effectiveAt: deadline, reasonCode: reason } });
-  return decision;
+    actorKind, occurredAt: now, effectiveAt: deadline, reasonCode: reason };
+}
+
+export type ExpiryEvent = NonNullable<ReturnType<typeof expiryEvent>>;
+
+// The list, worker, payments and single-item fallback all persist the same transition.
+export async function saveExpiries(tx: Prisma.TransactionClient, events: ExpiryEvent[]) {
+  if (!events.length) return;
+  const rows = Prisma.join(events.map(event => Prisma.sql`(
+    ${event.rentalId}::uuid, ${event.sequence - 1}::int, ${event.toStatus}::"RentalStatus",
+    ${event.reasonCode}::text, ${event.effectiveAt}::timestamptz, ${event.occurredAt}::timestamptz
+  )`));
+  const count = await tx.$executeRaw`
+    UPDATE rentals r SET status = d.status, version = r.version + 1, updated_at = d.processed,
+      closed_at = CASE WHEN d.status = 'expired' THEN d.deadline END,
+      review_from_status = CASE WHEN d.status = 'review' THEN r.status END,
+      review_reason = CASE WHEN d.status = 'review' THEN d.reason END
+    FROM (VALUES ${rows}) AS d(id, version, status, reason, deadline, processed)
+    WHERE r.id = d.id AND r.version = d.version AND r.closed_at IS NULL`;
+  if (count !== events.length) throw new Error('RENTAL_INTEGRITY');
+  await releaseExpiredClaims(tx, events.filter(event => event.toStatus === 'expired'));
+  await tx.rentalEvent.createMany({ data: events });
+}
+
+export async function applyReservationExpiry(tx: Prisma.TransactionClient, rental: LockedRental, now: Date, actorKind: 'system' | 'worker') {
+  const event = expiryEvent(rental, now, actorKind);
+  if (!event) return null;
+  await saveExpiries(tx, [event]);
+  return event.toStatus;
 }
 export async function reconcileExpiredItemInTransaction(tx: Prisma.TransactionClient, itemId: string) {
     const active = await tx.inventoryClaim.findFirst({ where: { inventoryItemId: itemId, releasedAt: null }, select: { rentalId: true } });

@@ -116,6 +116,7 @@ test('R07 own HTTP rental list/detail, history, keyset pagination and revocation
     await scenario('detail is the original snapshot after catalog edits and relocation; no internal identity or job data', async () => {
       const f = await fixture(); await completed(f);
       const original = await expect(await request('/api/v1/rentals/' + f.rental.id), 200);
+      assert.deepEqual(original.snapshot, f.rental.snapshot);
       const kit = f.item.product.kit[0];
       try {
         await c.product.update({ where: { id: f.item.productId }, data: { name: 'Changed after rental' } });
@@ -130,6 +131,197 @@ test('R07 own HTTP rental list/detail, history, keyset pagination and revocation
         await c.pickupPoint.update({ where: { id: f.point.id }, data: { name: f.point.name } });
         await c.inventoryItem.update({ where: { id: f.item.id }, data: { assignedCellId: f.cell.id } });
       }
+    });
+    await scenario('FIX-07 list and detail reject inconsistent snapshots and roll back expiry', async () => {
+      const { rental } = await fixture();
+      const sibling = await fixture();
+      const other = await fixture({ past: false });
+      const database = app.get(DatabaseService);
+      // Simulate corruption on the read boundary without modifying the stored JSON or its guards.
+      function corrupt(row) {
+        if (row.id === rental.id && row.snapshot) {
+          row.snapshot.tariff.amountMinor += 1;
+          row.snapshot.inventoryItem.name = 'damaged snapshot';
+        }
+        return row;
+      }
+      const client = database.getClient().$extends({ query: { rental: {
+        async findMany({ args, query }) { return (await query(args)).map(corrupt); },
+        async findFirstOrThrow({ args, query }) { return corrupt(await query(args)); },
+      } } });
+      const getClient = t.mock.method(database, 'getClient', () => client);
+      const detail = '/api/v1/rentals/' + rental.id;
+      try {
+        await expect(await request(detail, b.accessToken), 404, 'RENTAL_NOT_FOUND');
+        await expect(await request('/api/v1/rentals/' + other.rental.id), 200);
+        for (const path of ['/api/v1/rentals?filter=all', detail]) {
+          const error = await expect(await request(path), 500, 'INTERNAL_ERROR');
+          assert.deepEqual(Object.keys(error).sort(), ['code', 'message', 'requestId']);
+          assert.equal(error.message, 'Не удалось обработать запрос.');
+          assert.ok(error.requestId);
+          const stored = await c.rental.findUniqueOrThrow({ where: { id: rental.id } });
+          assert.equal(stored.status, 'reserved');
+          assert.equal(stored.version, 1);
+          assert.equal((await c.inventoryClaim.findUniqueOrThrow({ where: { rentalId: rental.id } })).releasedAt, null);
+          const rolledBack = await c.rental.findUniqueOrThrow({ where: { id: sibling.rental.id },
+            include: { jobs: true, events: true, claims: true } });
+          assert.equal(rolledBack.status, 'reserved');
+          assert.equal(rolledBack.jobs[0].status, 'pending');
+          assert.equal(rolledBack.events.length, 1);
+          assert.equal(rolledBack.claims[0].releasedAt, null);
+        }
+      } finally { getClient.mock.restore(); }
+      const recovered = await expect(await request(detail), 200);
+      assert.deepEqual(recovered.snapshot, rental.snapshot);
+      assert.equal(recovered.status, 'expired');
+      assert.equal(recovered.events.length, 2);
+    });
+    await scenario('FIX-07 compares the visible page and detail with the accepted quote in PostgreSQL', async () => {
+      const { Prisma } = await import('../dist/generated/prisma/client.js');
+      const older = await fixture();
+      await close(older);
+      const newer = await fixture({ past: false });
+      const database = app.get(DatabaseService);
+      const mismatches = [];
+      const client = database.getClient().$extends({ query: {
+        async $queryRaw({ args, query }) {
+          if (!args.sql?.includes('rental_quotes')) return query(args);
+          // A read-only CTE changes one valid string in the quote for this SELECT only.
+          const rows = await query(Prisma.sql`
+            WITH rental_quotes AS (
+              SELECT id, CASE WHEN id = ${older.quote.id}::uuid
+                THEN jsonb_set(snapshot, '{inventoryItem,name}', '"Changed name"'::jsonb)
+                ELSE snapshot END AS snapshot
+              FROM rental_quotes
+            ) ${args}`);
+          mismatches.push(...rows.filter(row => row.matchesQuote === false).map(row => row.id));
+          return rows;
+        },
+      } });
+      const getClient = t.mock.method(database, 'getClient', () => client);
+      try {
+        const path = '/api/v1/rentals?filter=all&limit=1';
+        const first = await expect(await request(path), 200);
+        assert.deepEqual(first.items.map(item => item.rentalId), [newer.rental.id]);
+        assert.ok(first.nextCursor);
+        await expect(await request(path + '&cursor=' + first.nextCursor), 500, 'INTERNAL_ERROR');
+        await expect(await request('/api/v1/rentals/' + older.rental.id), 500, 'INTERNAL_ERROR');
+        assert.deepEqual(mismatches, Array(3).fill(older.rental.id));
+      } finally { getClient.mock.restore(); }
+    });
+    await scenario('FIX-09 a larger backlog does not add one round trip per rental', async () => {
+      const { Client } = require('pg');
+      const live = await fixture({ past: false });
+      async function measure(count) {
+        const ids = [];
+        for (let i = 0; i < count; i++) ids.push((await fixture()).rental.id);
+        const query = t.mock.method(Client.prototype, 'query');
+        let calls;
+        try {
+          const page = await expect(await request('/api/v1/rentals?filter=active&limit=1'), 200);
+          assert.deepEqual(page.items.map(row => row.rentalId), [live.rental.id]);
+          assert.equal(page.nextCursor, null);
+          calls = query.mock.callCount();
+        } finally { query.mock.restore(); }
+        assert.equal(await c.rental.count({ where: { id: { in: ids }, status: 'expired', version: 2 } }), count);
+        return calls;
+      }
+      await measure(0); // warm the HTTP connection
+      const one = await measure(1);
+      const five = await measure(5);
+      assert.ok(one > 0 && five > 0);
+      assert.ok(five <= one + 1, 'pg calls for one vs five expiries: ' + one + ' vs ' + five);
+    });
+    await scenario('FIX-09 mixed deadlines keep per-rental times, claims and terminal jobs across pages', async () => {
+      const { paymentStarted, paymentApplied } = await import('../dist/modules/rentals/index.js');
+      const queue = new PrismaExpiryQueue(db);
+      const failed = await fixture({ maxAttempts: 1 });
+      await queue.fail(await queue.claim(randomUUID()));
+      const leased = await fixture();
+      const lease = await queue.claim(randomUUID());
+      assert.equal(lease.rentalId, leased.rental.id);
+      const declined = await fixture();
+      const unknown = await fixture();
+      const pickup = await fixture({ at: new Date(+await now() - 1200000) });
+      const future = await fixture({ past: false });
+      const foreign = await fixture({ userId: b.user.userId });
+      for (const [f, outcome] of [[declined, 'rejected'], [unknown, null], [pickup, 'success']]) {
+        await c.$transaction(async tx => {
+          const at = +f.rental.reservedAt;
+          const started = await paymentStarted(tx, f.rental, randomUUID(), new Date(at + 10000));
+          if (outcome) await paymentApplied(tx, started, randomUUID(), outcome, new Date(at + 30000));
+        });
+      }
+
+      const page = await expect(await request('/api/v1/rentals?filter=history&limit=1'), 200);
+      assert.equal(page.items.length, 1);
+      assert.ok(page.nextCursor);
+      const read = f => c.rental.findUniqueOrThrow({ where: { id: f.rental.id }, include: {
+        events: { orderBy: { sequence: 'asc' } }, claims: true, jobs: { orderBy: { expectedVersion: 'asc' } },
+      } });
+      for (const f of [failed, leased, declined]) {
+        const row = await read(f);
+        assert.equal(row.status, 'expired');
+        assert.equal(+row.closedAt, +f.rental.reservationExpiresAt);
+        assert.equal(+row.claims[0].releasedAt, +row.closedAt);
+        assert.equal(+row.events.at(-1).effectiveAt, +row.closedAt);
+        assert.equal(row.events.at(-1).reasonCode, 'RESERVATION_EXPIRED');
+        assert.equal(row.jobs.at(-1).status, f === failed ? 'failed' : 'succeeded');
+      }
+      assert.equal(await queue.process(lease), 'lost');
+      for (const [f, from, reason] of [[unknown, 'reserved', 'PAYMENT_UNRESOLVED'], [pickup, 'waiting_pickup', 'PICKUP_EXPIRED']]) {
+        const row = await read(f);
+        assert.equal(row.status, 'review');
+        assert.equal(row.reviewFromStatus, from);
+        assert.equal(row.reviewReason, reason);
+        assert.equal(row.claims[0].releasedAt, null);
+        assert.equal(row.closedAt, null);
+        assert.equal(+row.events.at(-1).effectiveAt, +(row.pickupExpiresAt ?? row.reservationExpiresAt));
+        assert.equal(row.events.at(-1).reasonCode, reason);
+        assert.equal(row.jobs.at(-1).status, 'succeeded');
+        assert.ok(row.jobs.slice(0, -1).every(job => job.status === 'obsolete'));
+      }
+      for (const f of [future, foreign]) {
+        const row = await read(f);
+        assert.equal(row.status, 'reserved');
+        assert.equal(row.jobs[0].status, 'pending');
+        assert.equal(row.claims[0].releasedAt, null);
+      }
+      const rest = await expect(await request('/api/v1/rentals?filter=history&cursor=' + page.nextCursor), 200);
+      assert.deepEqual(new Set([...page.items, ...rest.items].map(r => r.rentalId)),
+        new Set([failed, leased, declined].map(f => f.rental.id)));
+      assert.equal(await c.rentalEvent.count({ where: { type: 'reservation_expired' } }), 3);
+    });
+    await scenario('FIX-09 rechecks ownership and version when a worker and payment win before locks', async () => {
+      const { paymentStarted } = await import('../dist/modules/rentals/index.js');
+      const queue = new PrismaExpiryQueue(db);
+      const original = await fixture();
+      const lease = await queue.claim(randomUUID());
+      const changed = await fixture();
+      const database = app.get(DatabaseService);
+      let replacement;
+      // Interleave after the candidate scan, before the first placement lock.
+      const client = database.getClient().$extends({ query: {
+        async $queryRaw({ args, query }) {
+          const rows = await query(args);
+          if (rows.some(row => row.inventoryItemId === original.item.id) && !replacement) {
+            assert.equal(await queue.process(lease), 'expired');
+            replacement = await fixture({ userId: b.user.userId });
+            await c.$transaction(tx => paymentStarted(tx, changed.rental, randomUUID(), new Date(+changed.rental.reservedAt + 10000)));
+          }
+          return rows;
+        },
+      } });
+      const getClient = t.mock.method(database, 'getClient', () => client);
+      try {
+        const page = await expect(await request('/api/v1/rentals'), 200);
+        assert.deepEqual(page.items.map(row => [row.rentalId, row.status, row.version, row.reviewReason]),
+          [[changed.rental.id, 'review', 3, 'PAYMENT_UNRESOLVED']]);
+      } finally { getClient.mock.restore(); }
+      assert.equal(replacement.item.id, original.item.id);
+      assert.equal((await c.rental.findUniqueOrThrow({ where: { id: replacement.rental.id } })).status, 'reserved');
+      assert.equal(await c.inventoryClaim.count({ where: { releasedAt: null } }), 2);
+      assert.equal(await c.rentalEvent.count({ where: { rentalId: original.rental.id } }), 2);
     });
     await scenario('detail read races with worker without duplicate events and reports a coherent version', async () => {
       const f = await fixture(); const queue = new PrismaExpiryQueue(db); const lease = await queue.claim(randomUUID());

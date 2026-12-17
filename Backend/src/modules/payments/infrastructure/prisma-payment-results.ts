@@ -2,13 +2,14 @@ import { createHash, randomUUID } from 'node:crypto';
 import { OperationError } from '../../../common/errors/operation-error.js';
 import type { DatabaseService } from '../../../database/database.service.js';
 import { expiryClock, lockExpiryRental, paymentApplied, paymentConflict, settlePaymentDeadline } from '../../rentals/index.js';
+import type { PaymentAttemptResult } from '../application/payment-attempt-result.js';
 import { classifyTestPayment, type PaymentMessage } from '../domain/test-payment.js';
 import { paymentAttemptDto } from './payment-attempt-dto.js';
 
 export class PrismaPaymentResults {
   constructor(private readonly database: DatabaseService, private readonly enabled: boolean) {}
 
-  async accept(message: PaymentMessage) {
+  async accept(message: PaymentMessage): Promise<PaymentAttemptResult> {
     if (!this.enabled) throw new OperationError('TEST_PAYMENTS_DISABLED');
     const { attemptId, eventId, outcome, amountMinor, currency } = message;
     const payloadHash = createHash('sha256')
